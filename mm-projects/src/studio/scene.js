@@ -3,6 +3,7 @@
 // Redrawn instantly on every change; crisp at any size and easy to export later.
 import { layout } from './model.js';
 import { oakFloor, plaster } from './textures.js';
+import { textureFor, profileById, paintById } from './materials.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -89,6 +90,10 @@ export class WallView {
     const p = layout(d);
     const floorH = Math.max(180, H * 0.1) + 4000;
     const items = d.room.items.map((it) => this.item(it, Y)).join('');
+    const q = this.cw > 700 ? 2 : 1;
+    const extra = []; // per-part defs (texture and profile patterns)
+    const panels = p.panels.map((sec, i) => this.panel(sec, i, Y, q, extra, evening)).join('');
+    const board = p.backboard ? this.backboard(d, p.backboard, Y, q, extra, evening) : null;
     let out = `<defs>
   <pattern id="mw-plaster" patternUnits="userSpaceOnUse" width="700" height="700"><image href="${this.urls.plaster}" width="700" height="700" preserveAspectRatio="none"/></pattern>
   <pattern id="mw-wood" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>
@@ -103,6 +108,16 @@ export class WallView {
   <clipPath id="mw-wallclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath>
   <filter id="mw-shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2a2018" flood-opacity="0.22"/></filter>
   <filter id="mw-shadow-sm" x="-20%" y="-50%" width="140%" height="220%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#2a2018" flood-opacity="0.25"/></filter>
+  <linearGradient id="g-slat" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.12" stop-color="#fff" stop-opacity="0.04"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.24"/></linearGradient>
+  <linearGradient id="g-gap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050505"/><stop offset="0.5" stop-color="#141414"/><stop offset="1" stop-color="#1b1b1b"/></linearGradient>
+  <linearGradient id="g-arc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.34"/><stop offset="0.12" stop-color="#000" stop-opacity="0.08"/><stop offset="0.32" stop-color="#fff" stop-opacity="0.2"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="0.9" stop-color="#000" stop-opacity="0.22"/><stop offset="1" stop-color="#000" stop-opacity="0.4"/></linearGradient>
+  <linearGradient id="g-concave" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="0.08" stop-color="#000" stop-opacity="0.06"/><stop offset="0.38" stop-color="#000" stop-opacity="0.26"/><stop offset="0.75" stop-color="#000" stop-opacity="0.06"/><stop offset="0.96" stop-color="#fff" stop-opacity="0.18"/><stop offset="1" stop-color="#fff" stop-opacity="0.3"/></linearGradient>
+  <linearGradient id="g-rib" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.14"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.14"/></linearGradient>
+  <linearGradient id="g-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.09"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.07"/></linearGradient>
+  <filter id="mw-edge" x="-10%" y="-5%" width="120%" height="110%"><feDropShadow dx="6" dy="4" stdDeviation="7" flood-color="#21180f" flood-opacity="0.3"/></filter>
+  <filter id="mw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
+  <filter id="mw-glow-tight" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+  __EXTRA__
 </defs>
 <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="url(#mw-bg)"/>
 <g class="mw-wall">
@@ -118,7 +133,9 @@ export class WallView {
   <rect x="${big.x}" y="${H}" width="${big.w}" height="${Math.max(180, H * 0.1)}" fill="url(#mw-floorshade)"/>
 </g>
 ${this.skirting(d, Y)}
-${items}`;
+${panels}
+${items}
+${board ? board.face : ''}`;
     // parts in front of the wall
     if (p.soundbar) {
       const r = p.soundbar;
@@ -136,11 +153,79 @@ ${items}`;
         out += `<ellipse cx="${r1(x)}" cy="${r1(-H * 0.05)}" rx="${r1(Math.min(W / n, 1500) * 0.62)}" ry="${r1(H * 0.85)}" fill="url(#mw-wash)"/>`;
       }
       out += '</g>';
+        if (board) out += board.night;
       if (p.tv && d.tv.screen) out += this.screen(p.tv, Y, 0.9);
     }
-    this.svg.innerHTML = out;
+    this.svg.innerHTML = out.replace('__EXTRA__', extra.join(''));
     this.onRender(this);
     this.host.dispatchEvent(new CustomEvent('refined'));
+  }
+
+  /** Pattern filling a surface with a finish's texture, anchored at (x, top). */
+  texPattern(id, finish, paint, x, top, q) {
+    const t = textureFor(finish, paint, q);
+    const [tw, th] = t.tile;
+    return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${r1(x)}" y="${r1(top)}" width="${tw}" height="${th}"><image href="${t.url}" width="${tw}" height="${th}" preserveAspectRatio="none"/></pattern>`;
+  }
+
+  /** Pattern drawing a profile's relief (slats, flutes...) over the finish. */
+  profilePattern(id, prof, x) {
+    const P = prof.pitch;
+    const tall = 400;
+    let body = '';
+    if (prof.id === 'slat') {
+      const s = 27;
+      body = `<rect width="${s}" height="${tall}" fill="url(#g-slat)"/><rect x="${s}" width="${P - s}" height="${tall}" fill="url(#g-gap)"/>`;
+    } else if (prof.id === 'arc' || prof.id === 'large-flute') body = `<rect width="${P}" height="${tall}" fill="url(#g-arc)"/>`;
+    else if (prof.id === 'concave') body = `<rect width="${P}" height="${tall}" fill="url(#g-concave)"/>`;
+    else if (prof.id === 'ribbed') body = `<rect width="14" height="${tall}" fill="url(#g-rib)"/><rect x="14" width="6" height="${tall}" fill="#000" opacity="0.36"/>`;
+    else if (prof.id === 'flat') body = `<rect width="2.5" height="${tall}" fill="#000" opacity="0.26"/><rect x="2.5" width="2" height="${tall}" fill="#fff" opacity="0.12"/>`;
+    else if (prof.id === 'stone') body = `<rect width="2" height="${tall}" fill="#000" opacity="0.08"/>`;
+    else if (prof.id === 'architectural') {
+      return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${r1(x)}" y="0" width="600" height="1200"><rect width="8" height="1200" fill="#000" opacity="0.28"/><rect x="8" width="3" height="1200" fill="#fff" opacity="0.14"/><rect width="600" height="8" fill="#000" opacity="0.28"/><rect y="8" width="600" height="3" fill="#fff" opacity="0.14"/></pattern>`;
+    } else return '';
+    return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${r1(x)}" y="0" width="${P}" height="${tall}">${body}</pattern>`;
+  }
+
+  panel(sec, i, Y, q, extra, evening) {
+    const s = sec.ref;
+    const prof = profileById(s.profile);
+    const top = Y(sec.y + sec.h);
+    const rect = (fill, more = '') => `<rect x="${r1(sec.x)}" y="${r1(top)}" width="${r1(sec.w)}" height="${r1(sec.h)}" fill="${fill}"${more}/>`;
+    let fill;
+    if (s.finish === 'paint') fill = paintById(s.paint).hex;
+    else { extra.push(this.texPattern(`tx-p${i}`, s.finish, s.paint, sec.x, top, q)); fill = `url(#tx-p${i})`; }
+    let out = rect(fill);
+    if (s.finish === 'paint') out += rect('url(#mw-plaster)', ' style="mix-blend-mode:multiply" opacity="0.6"');
+    const pp = this.profilePattern(`pf-p${i}`, prof, sec.x);
+    if (pp) { extra.push(pp); out += rect(`url(#pf-p${i})`); }
+    out += rect('url(#mw-wallshade)');
+    const edge = prof.depth > 6 ? ' filter="url(#mw-edge)"' : '';
+    return `<g data-part="panel:${s.id}"${edge}>${out}</g>`;
+  }
+
+  backboard(d, b, Y, q, extra, evening) {
+    const B = d.backboard;
+    const top = Y(b.y + b.h);
+    const rx = B.corners === 'rounded' ? Math.min(B.radius, b.w / 2, b.h / 2) : 2;
+    const shape = (fill, more = '', grow = 0) => `<rect x="${r1(b.x - grow)}" y="${r1(top - grow)}" width="${r1(b.w + 2 * grow)}" height="${r1(b.h + 2 * grow)}" rx="${r1(rx + grow)}" fill="${fill}"${more}/>`;
+    let fill;
+    if (B.finish === 'paint') fill = paintById(B.paint).hex;
+    else { extra.push(this.texPattern('tx-bb', B.finish, B.paint, b.x, top, q)); fill = 'url(#tx-bb)'; }
+    const led = '#ffbe72';
+    const t = B.t;
+    extra.push(`<filter id="mw-bbshadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="${r1(2 + t * 0.12)}" dy="${r1(4 + t * 0.22)}" stdDeviation="${r1(6 + t * 0.35)}" flood-color="#21180f" flood-opacity="${evening ? 0.15 : 0.32}"/></filter>`);
+    extra.push(`<mask id="mw-bbmask" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/>${shape('#000')}</mask>`);
+    let face = '<g data-part="backboard">';
+    if (B.led && !evening) face += shape(led, ' filter="url(#mw-glow)" opacity="0.2"', 10);
+    face += `<g filter="url(#mw-bbshadow)">${shape(fill)}</g>`;
+    if (B.finish === 'paint') face += shape('url(#mw-plaster)', ' style="mix-blend-mode:multiply" opacity="0.5"');
+    face += shape('url(#g-face)');
+    face += shape('none', ` stroke="#fff" stroke-opacity="0.22" stroke-width="3"`);
+    face += '</g>';
+    let night = '';
+    if (B.led) night = `<g mask="url(#mw-bbmask)" pointer-events="none">${shape(led, ' filter="url(#mw-glow)" opacity="0.95"', 30)}${shape('#ffd9a8', ' filter="url(#mw-glow-tight)" opacity="0.9"', 4)}</g>`;
+    return { face, night };
   }
 
   skirting(d, Y) {

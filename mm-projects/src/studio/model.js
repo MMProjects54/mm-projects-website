@@ -1,3 +1,4 @@
+import { finishById, profileById, paintById, FINISHES, PAINTS, BACKBOARD_FINISHES } from './materials.js';
 // Media Wall Studio: the design, its defaults, sizes and checks.
 // A design is plain data (millimetres). Everything else (picture, measurements,
 // summary, PDF) is drawn from it.
@@ -47,7 +48,52 @@ export function defaultDesign() {
       cables: 'chase',
       screen: true,
     },
+    backboard: {
+      on: true,
+      auto: true,
+      w: 2100,
+      h: 1300,
+      t: 25,
+      offsetX: 0,
+      centreY: 1150,
+      corners: 'square',
+      radius: 40,
+      finish: 'paint',
+      paint: 'cashmere',
+      led: true,
+    },
+    panels: [
+      { id: 'p1', profile: 'slat', finish: 'walnut', paint: 'cashmere', x: 0, w: 3600, fullHeight: true, y: 0, h: 2400 },
+    ],
   };
+}
+
+export const PLACEMENTS = [
+  ['full', 'Full wall'],
+  ['left', 'Left side'],
+  ['right', 'Right side'],
+  ['both', 'Both sides'],
+  ['centre', 'Centre'],
+  ['behind-tv', 'Behind the TV'],
+];
+
+/** Where a new panel section goes for each placement choice (may return two sections). */
+export function placementRects(d, kind) {
+  const W = d.room.width;
+  const side = Math.round(Math.min(900, W * 0.25) / 10) * 10;
+  const L = layout(d);
+  const bb = L.backboard || L.tv;
+  const r = (x, w) => ({ x: Math.max(0, Math.round(x / 10) * 10), w: Math.round(Math.min(w, W) / 10) * 10 });
+  if (kind === 'left') return [r(0, side)];
+  if (kind === 'right') return [r(W - side, side)];
+  if (kind === 'both') return [r(0, side), r(W - side, side)];
+  if (kind === 'centre') { const w = Math.min(W * 0.5, 2000); return [r(W / 2 - w / 2, w)]; }
+  if (kind === 'behind-tv') {
+    if (!bb) { const w = Math.min(W * 0.5, 2000); return [r(W / 2 - w / 2, w)]; }
+    const x = Math.max(0, bb.x - 300);
+    return [r(x, Math.min(W - x, bb.w + 600))];
+  }
+  return [r(0, W)];
 }
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -90,7 +136,58 @@ export function normalise(input) {
   d.tv.sbWidth = tv.sbWidth ? Math.round(clamp(num(tv.sbWidth, 900), 400, 2000)) : null;
   d.tv.cables = CABLE_OPTIONS.some(([k]) => k === tv.cables) ? tv.cables : 'chase';
   d.tv.screen = tv.screen !== false;
+
+  const bb = input.backboard || {};
+  const B = d.backboard;
+  if (input.backboard) {
+    B.on = bb.on !== false;
+    B.auto = bb.auto !== false;
+    B.w = Math.round(clamp(num(bb.w, B.w), 300, d.room.width + 2000));
+    B.h = Math.round(clamp(num(bb.h, B.h), 300, d.room.height + 1000));
+    B.t = Math.round(clamp(num(bb.t, B.t), 12, 300));
+    B.offsetX = Math.round(clamp(num(bb.offsetX, 0), -d.room.width, d.room.width));
+    B.centreY = Math.round(clamp(num(bb.centreY, B.centreY), 0, d.room.height));
+    B.corners = bb.corners === 'rounded' ? 'rounded' : 'square';
+    B.radius = Math.round(clamp(num(bb.radius, 40), 5, 400));
+    B.finish = BACKBOARD_FINISHES.includes(bb.finish) ? bb.finish : 'paint';
+    B.paint = PAINTS.some((c) => c.id === bb.paint) ? bb.paint : 'cashmere';
+    B.led = bb.led !== false;
+  }
+  const W = d.room.width, H = d.room.height;
+  const list = Array.isArray(input.panels) ? input.panels : input.backboard ? [] : [{ ...d.panels[0], w: W }];
+  d.panels = list.slice(0, 8).filter((p) => p && typeof p === 'object').map((p, i) => {
+    const prof = profileById(p.profile);
+    const allowed = FINISHES.filter((f) => prof.finishes.includes(f.kind));
+    const finish = allowed.some((f) => f.id === p.finish) ? p.finish : allowed[0].id;
+    const fullHeight = p.fullHeight !== false;
+    const x = Math.round(clamp(num(p.x, 0), 0, W - 100));
+    return {
+      id: String(p.id || `p${i + 1}`).slice(0, 40),
+      profile: prof.id,
+      finish,
+      paint: PAINTS.some((c) => c.id === p.paint) ? p.paint : 'cashmere',
+      x,
+      w: Math.round(clamp(num(p.w, W), 100, W)),
+      fullHeight,
+      y: fullHeight ? 0 : Math.round(clamp(num(p.y, 0), 0, H - 100)),
+      h: fullHeight ? H : Math.round(clamp(num(p.h, H), 100, H)),
+    };
+  });
   return d;
+}
+
+/** The backboard's rectangle (auto: framed around the TV). */
+function backboardRect(d, tvRect) {
+  const B = d.backboard;
+  if (!B.on) return null;
+  if (B.auto) {
+    if (tvRect) {
+      const w = Math.round((tvRect.w + 660) / 10) * 10, h = Math.round((tvRect.h + 520) / 10) * 10;
+      return { x: tvRect.x + tvRect.w / 2 - w / 2, y: tvRect.y + tvRect.h / 2 - h / 2, w, h };
+    }
+    return { x: d.room.width / 2 - 900, y: 700, w: 1800, h: 1100 };
+  }
+  return { x: d.room.width / 2 + B.offsetX - B.w / 2, y: B.centreY - B.h / 2, w: B.w, h: B.h };
 }
 
 /** TV size in mm from its diagonal (16:9 panel), or the custom size. */
@@ -116,6 +213,9 @@ export function layout(d) {
       parts.soundbar = { x: cx - sw / 2, y, w: sw, h: sh };
     }
   }
+  const bb = backboardRect(d, parts.tv);
+  if (bb) parts.backboard = bb;
+  parts.panels = (d.panels || []).map((p) => ({ id: p.id, x: p.x, y: p.y, w: Math.min(p.w, d.room.width - p.x), h: p.h, ref: p }));
   return parts;
 }
 
@@ -149,6 +249,24 @@ export function checks(d) {
   for (const it of d.room.items) {
     if (it.x + it.w > W || it.y + it.h > H) out.push({ level: 'warn', part: 'room', msg: `A ${label(it)} doesn’t fit on the wall.` });
   }
+  const b = p.backboard;
+  if (b) {
+    if (b.x < -1 || b.x + b.w > W + 1) out.push({ level: 'warn', part: 'backboard', msg: `The backboard runs past the ${b.x < 0 ? 'left' : 'right'} edge of the wall.` });
+    if (b.y + b.h > H + 1) out.push({ level: 'warn', part: 'backboard', msg: 'The backboard goes above the ceiling.' });
+    if (b.y < 120) out.push({ level: 'warn', part: 'backboard', msg: b.y < 0 ? 'The backboard goes below the floor.' : 'The backboard clashes with the skirting board.' });
+    if (p.tv) {
+      if (p.tv.w > b.w || p.tv.h > b.h) out.push({ level: 'warn', part: 'backboard', msg: 'The TV is bigger than the backboard.' });
+      else if (!(p.tv.x >= b.x && p.tv.x + p.tv.w <= b.x + b.w && p.tv.y >= b.y && p.tv.y + p.tv.h <= b.y + b.h)) out.push({ level: 'info', part: 'backboard', msg: 'The TV hangs over the edge of the backboard.' });
+      if (d.tv.mount === 'recessed' && d.backboard.t < 60) out.push({ level: 'info', part: 'backboard', msg: 'A TV recessed into the backboard usually needs it to be at least 60 mm deep.' });
+    }
+    for (const it of d.room.items) if (it.type !== 'socket' && overlaps(b, it)) out.push({ level: 'warn', part: 'backboard', msg: `The backboard overlaps the ${label(it)}.` });
+  }
+  p.panels.forEach((s, i) => {
+    const name = p.panels.length > 1 ? `Panel section ${i + 1}` : 'The panelling';
+    if (s.ref.x + s.ref.w > W + 1) out.push({ level: 'warn', part: 'panels', msg: `${name} runs past the right edge of the wall.` });
+    p.panels.forEach((o, j) => { if (j > i && overlaps(s, o)) out.push({ level: 'warn', part: 'panels', msg: `Panel sections ${i + 1} and ${j + 1} overlap.` }); });
+    for (const it of d.room.items) if (['door', 'window'].includes(it.type) && overlaps(s, it)) out.push({ level: 'info', part: 'panels', msg: `${name} will be cut neatly around the ${label(it)}.` });
+  });
   return out;
 }
 
@@ -166,5 +284,19 @@ export function summary(d) {
   } else {
     lines.push(['TV', 'No TV (feature wall)']);
   }
+  const p = layout(d);
+  if (p.backboard) {
+    const B = d.backboard;
+    const fin = B.finish === 'paint' ? `painted ${paintById(B.paint).name.toLowerCase()}` : finishById(B.finish).name.toLowerCase();
+    lines.push(['Backboard', `${Math.round(p.backboard.w)} \u00d7 ${Math.round(p.backboard.h)} mm, ${B.t} mm deep, ${fin}, ${B.corners} corners${B.led ? ', LED backlight' : ''}`]);
+  } else lines.push(['Backboard', 'None']);
+  if (d.panels.length) {
+    d.panels.forEach((s, i) => {
+      const prof = profileById(s.profile);
+      const fin = s.finish === 'paint' ? paintById(s.paint).name.toLowerCase() : finishById(s.finish).name.toLowerCase();
+      const where = s.w >= d.room.width ? 'full width' : `${s.w} mm wide, ${s.x} mm from the left`;
+      lines.push([d.panels.length > 1 ? `Panels ${i + 1}` : 'Wall panels', `${prof.name} in ${fin}, ${where}${s.fullHeight ? ', floor to ceiling' : `, ${s.h} mm high`}`]);
+    });
+  } else lines.push(['Wall panels', 'None']);
   return lines;
 }

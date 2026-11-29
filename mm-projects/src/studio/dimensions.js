@@ -38,6 +38,13 @@ export function dimensionsSvg(view, d, { measure = true, selected = null } = {})
       const a = P(cx, 0, z), b = P(cx, d.tv.centreY, z);
       out += `<g class="dim dim--to"><path class="dim__shadow" d="M${r1(a.x)} ${r1(a.y)}L${r1(b.x)} ${r1(b.y)}"/><path class="dim__line dim__line--dash" d="M${r1(a.x)} ${r1(a.y)}L${r1(b.x)} ${r1(b.y)}"/><circle class="dim__dot" cx="${r1(b.x)}" cy="${r1(b.y)}" r="3"/>${pill(a.x, (a.y + b.y) / 2, small ? `${d.tv.centreY}` : `${d.tv.centreY} to centre`)}</g>`;
     }
+    if (parts.backboard) {
+      const b = parts.backboard;
+      out += dim(P(b.x, b.y + b.h + 60), P(b.x + b.w, b.y + b.h + 60), `${Math.round(b.w)} mm`);
+      if (!small) out += dim(P(b.x - 70, b.y), P(b.x - 70, b.y + b.h), `${Math.round(b.h)}`);
+    }
+    const partial = parts.panels.filter((s) => s.w < W - 1);
+    for (const s of partial) out += dim(P(s.x, 260), P(s.x + s.w, 260), `${Math.round(s.w)}`);
     for (const it of d.room.items) {
       if (it.type === 'socket') continue;
       const c = P(it.x + it.w / 2, it.y + it.h / 2, 40);
@@ -50,6 +57,8 @@ export function dimensionsSvg(view, d, { measure = true, selected = null } = {})
     if (selected === 'tv' && parts.tv) { rect = parts.tv; z = d.tv.mount === 'recessed' ? 10 : 75; }
     if (selected === 'soundbar' && parts.soundbar) { rect = parts.soundbar; z = 125; }
     if (selected.startsWith('item:')) { rect = d.room.items.find((it) => `item:${it.id}` === selected); z = 40; }
+    if (selected === 'backboard') rect = parts.backboard;
+    if (selected.startsWith('panel:')) rect = parts.panels.find((s) => `panel:${s.id}` === selected);
     if (rect) {
       const a = P(rect.x - 25, rect.y + rect.h + 25, z);
       const b = P(rect.x + rect.w + 25, rect.y - 25, z);

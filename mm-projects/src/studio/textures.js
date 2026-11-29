@@ -2,7 +2,7 @@
 // They are drawn once into canvases and used as SVG patterns.
 // Later phases add photographed material textures from the admin library.
 
-function seeded(seed) {
+export function seeded(seed) {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -14,7 +14,7 @@ function seeded(seed) {
 }
 
 // Smooth value noise. `period` makes it repeat seamlessly (for tiling textures).
-function makeNoise(seed = 1) {
+export function makeNoise(seed = 1) {
   const r = seeded(seed);
   const perm = new Uint8Array(512);
   const vals = new Float32Array(256);
