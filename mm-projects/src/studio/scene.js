@@ -121,11 +121,8 @@ export class WallView {
 </defs>
 <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="url(#mw-bg)"/>
 <g class="mw-wall">
-  <rect x="0" y="0" width="${W}" height="${H}" fill="#f7f6f3"/>
-  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.35"/>
-  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-wallshade)"/>
-  <rect x="0" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-l)"/>
-  <rect x="${W - Math.min(260, W * 0.08)}" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-r)"/>
+  <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 4 + 5000}" fill="#f7f6f3"/>
+  <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 4 + 5000}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.35"/>
 </g>
 <g class="mw-floor">
   <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="#cdb497"/>
@@ -229,10 +226,10 @@ ${board ? board.face : ''}`;
   }
 
   skirting(d, Y) {
-    const W = d.room.width;
+    const W = this.vb.x + this.vb.w + 10000;
     const h = 120;
     const doors = d.room.items.filter((it) => it.type === 'door').map((it) => [it.x - 70, it.x + it.w + 70]).sort((a, b) => a[0] - b[0]);
-    let x0 = 0, out = '';
+    let x0 = this.vb.x - 10000, out = '';
     for (const [a, b] of [...doors, [W, W]]) {
       if (a - x0 > 5) out += `<rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="${h}" fill="#f2eee8"/><rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="6" fill="#fff" opacity="0.7"/><rect x="${r1(x0)}" y="${Y(h) + 6}" width="${r1(a - x0)}" height="3" fill="#000" opacity="0.06"/>`;
       x0 = Math.max(x0, b);
