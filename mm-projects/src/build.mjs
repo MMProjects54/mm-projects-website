@@ -160,7 +160,12 @@ async function build() {
   await cp(join(ROOT, 'favicon.ico'), join(OUT, 'favicon.ico'));
 
   // ---- Design Studio (Three.js copied as-is; studio files in a versioned folder so browsers never mix old and new)
+  // Bare 'three' imports are rewritten to file paths, so older iPhones (no import maps) work too.
   await cp(join(ROOT, 'vendor/three'), join(OUT, 'assets/three-r170'), { recursive: true });
+  for (const f of await readdir(join(OUT, 'assets/three-r170/addons'))) {
+    const p = join(OUT, 'assets/three-r170/addons', f);
+    await writeFile(p, (await readFile(p, 'utf8')).replace(/from\s+'three'/g, "from '../three.module.min.js'"));
+  }
   const studioFiles = (await readdir(join(ROOT, 'src/studio'))).filter((f) => f.endsWith('.js')).sort();
   const studioCss = await readFile(join(ROOT, 'src/styles/studio.css'), 'utf8');
   const studioHash = createHash('sha1');
@@ -168,7 +173,12 @@ async function build() {
   for (const f of studioFiles) studioHash.update(await readFile(join(ROOT, 'src/studio', f)));
   const studioVersion = studioHash.digest('hex').slice(0, 8);
   await mkdir(join(OUT, `assets/studio-${studioVersion}`), { recursive: true });
-  for (const f of studioFiles) await cp(join(ROOT, 'src/studio', f), join(OUT, `assets/studio-${studioVersion}`, f));
+  for (const f of studioFiles) {
+    const src = (await readFile(join(ROOT, 'src/studio', f), 'utf8'))
+      .replace(/from\s+'three'/g, "from '../three-r170/three.module.min.js'")
+      .replace(/from\s+'three\/addons\//g, "from '../three-r170/addons/");
+    await writeFile(join(OUT, `assets/studio-${studioVersion}`, f), src);
+  }
   await writeFile(join(OUT, `assets/studio-${studioVersion}/studio.css`), studioCss);
 
   // ---- pages

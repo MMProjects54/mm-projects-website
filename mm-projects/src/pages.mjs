@@ -111,7 +111,6 @@ export function designPage(ctx) {
     path: 'design.html',
     noindex: true,
     head: `<link rel="stylesheet" href="assets/studio-${v}/studio.css">
-<script type="importmap">{"imports":{"three":"./assets/three-r170/three.module.min.js","three/addons/":"./assets/three-r170/addons/"}}</script>
 <link rel="modulepreload" href="assets/three-r170/three.module.min.js">
 <script type="module" src="assets/studio-${v}/studio.js"></script>`,
     body: `<section class="mw-banner" aria-labelledby="mw-title">
