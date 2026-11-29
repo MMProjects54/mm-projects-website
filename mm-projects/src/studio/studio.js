@@ -31,22 +31,22 @@ const ICON = {
 const icon = (name, size = 18) => `<svg class="mw-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
 const TABS = [
-  { id: 'room', label: 'Room' },
+  { id: 'room', label: 'Room & Dimensions' },
   { id: 'tv', label: 'TV' },
-  { id: 'backboard', label: 'Backboard', soon: true },
-  { id: 'panels', label: 'Wall panels', soon: true },
-  { id: 'cabinets', label: 'Cabinets', soon: true },
-  { id: 'shelving', label: 'Shelving', soon: true },
-  { id: 'fireplace', label: 'Fireplace', soon: true },
-  { id: 'lighting', label: 'Lighting', soon: true },
-  { id: 'finishes', label: 'Finishes', soon: true },
-  { id: 'review', label: 'Review' },
+  { id: 'backboard', label: 'Backboard', soon: true, lead: 'A feature panel behind the TV that frames it and hides the cables.', items: ['Size, thickness and position', 'Square or rounded corners', 'Painted, oak, walnut, stone and marble finishes', 'Warm LED glow around the edge'] },
+  { id: 'panels', label: 'Wall Panels', soon: true, lead: 'Add texture and warmth across the wall, all of it or just sections.', items: ['Acoustic slats in oak, walnut, black, grey and cream', 'Fluted, arc and ribbed panels', 'Natural stone veneer and stone-effect panels', 'Mix different finishes on one wall'] },
+  { id: 'cabinets', label: 'Cabinets', soon: true, lead: 'Floating or floor-standing storage, made to fit your wall.', items: ['Width, height, depth and number of units', 'Handleless, push-to-open or handled doors and drawers', 'Rounded or square ends', 'Cashmere, taupe, stone grey, sage, oak, walnut and more'] },
+  { id: 'shelving', label: 'Shelving', soon: true, lead: 'Tall shelving and display units on one or both sides.', items: ['Open, enclosed or glass-fronted', 'Number of shelves and spacing', 'Lit shelves and vertical LED channels', 'Floating shelves and recessed niches'] },
+  { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
+  { id: 'lighting', label: 'Lighting', soon: true, lead: 'The finishing touch that makes a media wall glow.', items: ['LED behind the backboard, under and over cabinets', 'Shelf, niche and ceiling lighting', 'Warm, natural or cool white', 'Brightness, and compare on and off'] },
+  { id: 'finishes', label: 'Room Finishes', soon: true, lead: 'Make the room look like yours.', items: ['Wall and ceiling colour', 'Carpet, laminate, LVT, timber, herringbone or tiles', 'Skirting boards'] },
+  { id: 'review', label: 'Review & Enquiry' },
 ];
-const OPEN_TABS = TABS.filter((t) => !t.soon);
+const OPEN_TABS = TABS;
 
 // ------------------------------------------------------------------ state
 let design = defaultDesign();
-const ui = { tab: 'room', measure: true, light: 'day', visited: new Set(['room']), selected: null, restored: false };
+const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false };
 const history = { past: [], future: [] };
 let committed = JSON.stringify(design);
 
@@ -58,7 +58,7 @@ function load() {
     design = normalise(saved.design);
     committed = JSON.stringify(design);
     if (saved.ui) {
-      ui.measure = saved.ui.measure !== false;
+      ui.measure = saved.ui.measure === true;
       ui.light = saved.ui.light === 'evening' ? 'evening' : 'day';
       if (OPEN_TABS.some((t) => t.id === saved.ui.tab)) ui.tab = saved.ui.tab;
       (saved.ui.visited || []).forEach((t) => ui.visited.add(t));
@@ -276,8 +276,9 @@ function reviewPanel() {
     <dl class="mw-summary">${summary(d).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     ${notesFor(null) || `<p class="mw-ok">${icon('check', 16)}<span>No problems spotted.</span></p>`}
   </div>
-  <div class="mw-section mw-soon">
-    <p>${icon('lock', 16)}<span>Sending your design to us for a quote is coming in a later phase of this preview.</span></p>
+  <div class="mw-section">
+    <h3 class="mw-h3">Send your design</h3>
+    <p class="mw-coming">You\u2019ll be able to download your design and send it to us for a free, no-obligation quote here.</p>
   </div>
   <div class="mw-section">
     <div class="mw-reset" id="mw-reset">
@@ -287,18 +288,27 @@ function reviewPanel() {
 }
 
 function soonPanel(tab) {
-  return `<div class="mw-section mw-soon"><h2 class="mw-h">${esc(tab.label)}</h2><p>${icon('lock', 16)}<span>Coming in the next phases of the Design Studio.</span></p></div>`;
+  return `<div class="mw-section">
+    <h2 class="mw-h">${esc(tab.label)}</h2>
+    <p class="mw-lead">${esc(tab.lead)}</p>
+    <ul class="mw-next-up" role="list">${tab.items.map((t) => `<li>${icon('check', 16)}<span>${esc(t)}</span></li>`).join('')}</ul>
+    <p class="mw-coming">These options are being added to the Design Studio next.</p>
+  </div>`;
 }
 
 function renderTabs() {
-  $('#mw-tabs').innerHTML = TABS.map((t) => {
+  const warn = new Set(checks(normalise(design)).filter((c) => c.level === 'warn').map((c) => c.part));
+  const nav = $('#mw-tabs');
+  nav.innerHTML = TABS.map((t, i) => {
     const on = t.id === ui.tab;
-    return `<button type="button" role="tab" id="tab-${t.id}" aria-selected="${on}" aria-controls="mw-body" class="mw-tab${on ? ' is-on' : ''}${t.soon ? ' is-soon' : ''}${ui.visited.has(t.id) && !on ? ' is-visited' : ''}" data-tab="${t.id}"${t.soon ? ' title="Coming soon"' : ''}>
-      <span>${esc(t.label)}</span>${t.soon ? icon('lock', 13) : ui.visited.has(t.id) && !on ? icon('check', 14) : ''}
+    const done = !on && ui.visited.has(t.id) && !t.soon;
+    const mark = warn.has(t.id) ? '<span class="mw-step__dot" title="Something to check"></span>' : done ? `<span class="mw-step__mark">${icon('check', 16)}</span>` : '';
+    return `<button type="button" role="tab" id="tab-${t.id}" aria-selected="${on}" aria-controls="mw-body" class="mw-step${on ? ' is-on' : ''}${done ? ' is-done' : ''}" data-tab="${t.id}">
+      <span class="mw-step__n">${i + 1}</span><span class="mw-step__label">${esc(t.label)}</span>${mark}
     </button>`;
   }).join('');
   const active = $(`#tab-${ui.tab}`);
-  if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (active && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2;
 }
 
 function renderPanel() {
@@ -328,17 +338,14 @@ function refreshChrome() {
   $('#mw-redo').disabled = !history.future.length;
   const measure = $('#mw-measure');
   measure.setAttribute('aria-pressed', String(ui.measure));
-  measure.classList.toggle('is-on', ui.measure);
   for (const b of $$('[data-light]')) {
     const on = b.dataset.light === ui.light;
     b.setAttribute('aria-checked', String(on));
     b.classList.toggle('is-on', on);
   }
-  $('#mw-approx').hidden = !design.room.approx;
-  const n = checks(normalise(design)).filter((c) => c.level === 'warn').length;
-  const badge = $('#mw-warn');
-  badge.hidden = !n;
-  badge.querySelector('span').textContent = n === 1 ? '1 thing to check' : `${n} things to check`;
+  measure.setAttribute('aria-label', ui.measure ? 'Hide measurements' : 'Show measurements');
+  measure.title = measure.getAttribute('aria-label');
+  renderTabs();
   $('#mw-zoom-level').textContent = `${Math.round((view ? view.zoom.z : 1) * 100)}%`;
 }
 
@@ -357,6 +364,7 @@ function goTab(id) {
   save();
   renderPanel();
   refreshChrome();
+  $('#mw-body').scrollTop = 0;
 }
 
 // ------------------------------------------------------------------ panel events
@@ -403,13 +411,17 @@ panel.addEventListener('change', (e) => {
   }
 });
 
+$('#mw-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b) goTab(b.dataset.tab);
+});
+
 panel.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.tab) {
-    const t = TABS.find((x) => x.id === b.dataset.tab);
-    if (t) goTab(t.id);
-    if (b.closest('#mw-foot')) $('#mw-tabs').scrollIntoView({ block: 'nearest' });
+    goTab(b.dataset.tab);
+    if (window.innerWidth <= 960) window.scrollTo({ top: $('#mw-body').getBoundingClientRect().top + window.scrollY - (window.innerHeight * 0.55), behavior: 'smooth' });
     return;
   }
   if (b.dataset.step) {
@@ -511,6 +523,7 @@ function setFull(on) {
   document.documentElement.classList.toggle('mw-lock', on);
   fullBtn.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
   fullBtn.innerHTML = icon(on ? 'shrink' : 'expand', 20);
+  fullBtn.title = on ? 'Exit full screen' : 'Full screen';
   if (on) fullBtn.focus();
 }
 fullBtn.addEventListener('click', () => setFull(!previewEl.classList.contains('is-full')));
@@ -591,11 +604,6 @@ function select(part) {
   }
 }
 
-$('#mw-warn').addEventListener('click', () => {
-  const first = checks(normalise(design)).find((c) => c.level === 'warn');
-  if (first) goTab(first.part === 'room' ? 'room' : 'tv');
-  $('.mw-notes')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-});
 
 // ------------------------------------------------------------------ start
 load();

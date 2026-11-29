@@ -97,14 +97,21 @@ export function notFoundPage(ctx) {
 export function designPage(ctx) {
   const { settings } = ctx;
   const v = ctx.studioVersion;
-  const features = [['cube', 'Live preview'], ['layers', 'Premium materials'], ['ruler', 'Made to measure']];
-  const fi = {
+  const ic = (d, size = 20) => `<svg class="mw-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
     cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
     layers: '<path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     ruler: '<path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    expand: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   };
-  const svg = (k) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${fi[k]}</svg>`;
-  const ic = (d, size = 20) => `<svg class="mw-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const img = ctx.imageSizes['images/studio/media-wall-hero.jpg'] || { width: 1302, height: 645 };
   return documentShell(ctx, {
     title: `Design Studio | ${settings.business.name}`,
     description: 'Design your own bespoke media or feature wall and see it come to life as you choose.',
@@ -113,54 +120,55 @@ export function designPage(ctx) {
     head: `<link rel="stylesheet" href="assets/studio-${v}/studio.css">
 <link rel="modulepreload" href="assets/three-r170/three.module.min.js">
 <script type="module" src="assets/studio-${v}/studio.js"></script>`,
-    body: `<section class="mw-banner" aria-labelledby="mw-title">
-  <div class="container mw-banner__inner">
-    <div>
-      <p class="eyebrow eyebrow--light">MM Projects Design Studio</p>
-      <h1 class="mw-banner__title" id="mw-title">Your Wall. Your Way.</h1>
-      <p class="mw-banner__intro">Design your own bespoke media or feature wall. Explore premium materials, customise your layout and see your ideas come to life as you go.</p>
-    </div>
-    <ul class="mw-features" role="list">${features.map(([k, t]) => `<li>${svg(k)}<span>${t}</span></li>`).join('')}</ul>
+    body: `<section class="mw-hero" aria-labelledby="mw-title">
+  <picture class="mw-hero__media"><source type="image/webp" srcset="images/studio/media-wall-hero.webp"><img src="images/studio/media-wall-hero.jpg" alt="" width="${img.width}" height="${img.height}" fetchpriority="high"></picture>
+  <div class="container mw-hero__inner">
+    <p class="eyebrow eyebrow--light">MM Projects Design Studio</p>
+    <h1 class="mw-hero__title" id="mw-title">Your Wall. Your Way.</h1>
+    <p class="mw-hero__intro">Design your own bespoke media or feature wall. Explore premium materials, customise your layout and see your ideas come to life as you go.</p>
+    <a class="btn btn--primary mw-hero__btn" href="#mw">Start Designing${ic('<path d="M5 12h14M13 6l6 6-6 6"/>', 18)}</a>
+    <ul class="mw-features" role="list">
+      <li>${ic(I.cube, 22)}<span>Live preview</span></li>
+      <li>${ic(I.layers, 22)}<span>Premium materials</span></li>
+      <li>${ic(I.pencil, 22)}<span>Made to measure</span></li>
+    </ul>
   </div>
 </section>
 <section class="mw" id="mw" aria-label="Design your media wall">
-  <div class="container mw__grid">
-    <div class="mw-preview" id="mw-preview">
+  <h2 class="mw-heading"><span>Design your media wall</span></h2>
+  <div class="mw__grid">
+    <nav class="mw-nav" id="mw-tabs" role="tablist" aria-label="Design steps" aria-orientation="vertical"></nav>
+    <div class="mw-view" id="mw-preview">
       <div class="mw-stage" id="mw-stage">
         <svg class="mw-overlay" id="mw-overlay" aria-hidden="true"></svg>
-        <div class="mw-loading" id="mw-loading"><span class="mw-spinner" aria-hidden="true"></span><p>Loading your wall\u2026</p></div>
+        <div class="mw-loading" id="mw-loading"><span class="mw-spinner" aria-hidden="true"></span><p>Setting up your room…</p></div>
       </div>
-      <div class="mw-pv-top">
-        <div class="mw-pill">
-          <button type="button" class="mw-pbtn" id="mw-undo" aria-label="Undo" disabled>${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>')}</button>
-          <button type="button" class="mw-pbtn" id="mw-redo" aria-label="Redo" disabled>${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>')}</button>
+      <div class="mw-toolbar" role="toolbar" aria-label="Preview controls">
+        <div class="mw-tgroup">
+          <button type="button" class="mw-tbtn" id="mw-undo" aria-label="Undo" title="Undo" disabled>${ic(I.undo)}</button>
+          <button type="button" class="mw-tbtn" id="mw-redo" aria-label="Redo" title="Redo" disabled>${ic(I.redo)}</button>
         </div>
-        <p class="mw-badge" id="mw-approx" hidden>Approximate sizes</p>
-        <button type="button" class="mw-badge mw-badge--warn" id="mw-warn" hidden>${ic('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/>', 16)}<span></span></button>
-        <button type="button" class="mw-pill mw-pbtn mw-full" id="mw-full" aria-label="Full screen">${ic('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>')}</button>
-      </div>
-      <div class="mw-pv-bar">
-        <div class="mw-pill">
-          <button type="button" class="mw-pbtn" id="mw-zoom-out" aria-label="Zoom out">${ic('<path d="M5 12h14"/>')}</button>
-          <button type="button" class="mw-pbtn mw-pbtn--text" id="mw-zoom-fit" aria-label="Fit whole wall"><span id="mw-zoom-level">100%</span></button>
-          <button type="button" class="mw-pbtn" id="mw-zoom-in" aria-label="Zoom in">${ic('<path d="M12 5v14M5 12h14"/>')}</button>
+        <div class="mw-tgroup">
+          <button type="button" class="mw-tbtn" id="mw-zoom-out" aria-label="Zoom out" title="Zoom out">${ic(I.minus)}</button>
+          <button type="button" class="mw-tbtn mw-tbtn--num" id="mw-zoom-fit" aria-label="Fit the whole wall" title="Fit the whole wall"><span id="mw-zoom-level">100%</span></button>
+          <button type="button" class="mw-tbtn" id="mw-zoom-in" aria-label="Zoom in" title="Zoom in">${ic(I.plus)}</button>
         </div>
-        <div class="mw-pill">
-          <button type="button" class="mw-pbtn mw-pbtn--label" id="mw-measure" aria-pressed="true">${ic('<path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>')}<span>Sizes</span></button>
-        </div>
-        <div class="mw-pill" role="radiogroup" aria-label="Lighting">
-          <button type="button" role="radio" class="mw-pbtn mw-pbtn--label" data-light="day" aria-checked="true">${ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')}<span>Day</span></button>
-          <button type="button" role="radio" class="mw-pbtn mw-pbtn--label" data-light="evening" aria-checked="false">${ic('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>')}<span>Evening</span></button>
+        <div class="mw-tgroup mw-tgroup--end">
+          <button type="button" class="mw-tbtn" id="mw-measure" aria-pressed="false" aria-label="Show measurements" title="Show measurements">${ic(I.ruler)}</button>
+          <div class="mw-seg-mini" role="radiogroup" aria-label="Lighting">
+            <button type="button" role="radio" class="mw-tbtn" data-light="day" aria-checked="true" aria-label="Daytime" title="Daytime">${ic(I.sun)}</button>
+            <button type="button" role="radio" class="mw-tbtn" data-light="evening" aria-checked="false" aria-label="Evening" title="Evening">${ic(I.moon)}</button>
+          </div>
+          <button type="button" class="mw-tbtn" id="mw-full" aria-label="Full screen" title="Full screen">${ic(I.expand)}</button>
         </div>
       </div>
     </div>
     <div class="mw-panel" id="mw-panel">
-      <div class="mw-tabs" id="mw-tabs" role="tablist" aria-label="Design steps"></div>
       <div class="mw-body" id="mw-body" role="tabpanel"></div>
       <div class="mw-foot" id="mw-foot"></div>
     </div>
   </div>
-  <div class="container"><p class="mw-disclaimer">Designs are for inspiration and planning. They\u2019re conceptual and subject to a site survey, final measurements and installation requirements. Pictures are computer-generated, not photos of our work.</p></div>
+  <p class="mw-disclaimer">Designs are for inspiration and planning, and are subject to a site survey, final measurements and installation requirements. Pictures are computer-generated.</p>
 </section>`,
   });
 }

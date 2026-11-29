@@ -162,9 +162,10 @@ async function build() {
   // ---- Design Studio (Three.js copied as-is; studio files in a versioned folder so browsers never mix old and new)
   // Bare 'three' imports are rewritten to file paths, so older iPhones (no import maps) work too.
   await cp(join(ROOT, 'vendor/three'), join(OUT, 'assets/three-r170'), { recursive: true });
-  for (const f of await readdir(join(OUT, 'assets/three-r170/addons'))) {
+  for (const f of await walk(join(OUT, 'assets/three-r170/addons'))) {
     const p = join(OUT, 'assets/three-r170/addons', f);
-    await writeFile(p, (await readFile(p, 'utf8')).replace(/from\s+'three'/g, "from '../three.module.min.js'"));
+    const up = '../'.repeat(f.split('/').length);
+    await writeFile(p, (await readFile(p, 'utf8')).replace(/from\s+'three'/g, `from '${up}three.module.min.js'`));
   }
   const studioFiles = (await readdir(join(ROOT, 'src/studio'))).filter((f) => f.endsWith('.js')).sort();
   const studioCss = await readFile(join(ROOT, 'src/styles/studio.css'), 'utf8');
