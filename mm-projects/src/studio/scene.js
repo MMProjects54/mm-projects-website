@@ -97,7 +97,7 @@ export class WallView {
     let out = `<defs>
   <pattern id="mw-plaster" patternUnits="userSpaceOnUse" width="700" height="700"><image href="${this.urls.plaster}" width="700" height="700" preserveAspectRatio="none"/></pattern>
   <pattern id="mw-wood" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>
-  <linearGradient id="mw-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eeebe6"/><stop offset="1" stop-color="#e2ddd6"/></linearGradient>
+  <linearGradient id="mw-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e2dc"/><stop offset="1" stop-color="#dcd7cf"/></linearGradient>
   <linearGradient id="mw-wallshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.07"/><stop offset="0.25" stop-color="#000" stop-opacity="0"/><stop offset="0.85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.05"/></linearGradient>
   <linearGradient id="mw-corner-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
   <linearGradient id="mw-corner-r" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
@@ -121,8 +121,8 @@ export class WallView {
 </defs>
 <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="url(#mw-bg)"/>
 <g class="mw-wall">
-  <rect x="0" y="0" width="${W}" height="${H}" fill="#d5ccc0"/>
-  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.9"/>
+  <rect x="0" y="0" width="${W}" height="${H}" fill="#f7f6f3"/>
+  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.35"/>
   <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-wallshade)"/>
   <rect x="0" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-l)"/>
   <rect x="${W - Math.min(260, W * 0.08)}" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-r)"/>

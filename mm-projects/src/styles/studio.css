@@ -43,7 +43,7 @@
 
 /* ---------- Preview ---------- */
 .mw-view { position: sticky; top: calc(var(--header-h) + 16px); display: flex; flex-direction: column; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32); }
-.mw-stage { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: #e7e3dd; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.mw-stage { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: #e2ded8; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .mw-stage.is-zoomed { touch-action: none; cursor: grab; }
 .wall-view__canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; opacity: 0; transition: opacity 0.5s ease; }
 .mw-stage.is-ready .wall-view__canvas { opacity: 1; }
