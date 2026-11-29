@@ -1,6 +1,6 @@
 // Media Wall Studio: textures painted in code (no image files needed).
+// They are drawn once into canvases and used as SVG patterns.
 // Later phases add photographed material textures from the admin library.
-import * as THREE from 'three';
 
 function seeded(seed) {
   let s = seed >>> 0;
@@ -48,13 +48,8 @@ function canvas(w, h) {
   return c;
 }
 
-function toTexture(c, { srgb = true, repeat = null, aniso = 8 } = {}) {
-  const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = aniso;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  if (repeat) t.repeat.set(repeat[0], repeat[1]);
-  return t;
+function toTexture(c) {
+  return c;
 }
 
 /**
@@ -135,7 +130,7 @@ export function plaster() {
   const c = canvas(N, N);
   const img = c.getContext('2d').createImageData(N, N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const v = 0.965 + (fbm(x / 96, y / 96, 4, 512 / 96) - 0.5) * 0.07;
+    const v = 0.97 + (fbm(x / 64, y / 64, 4, 8) - 0.5) * 0.06 + (fbm(x / 8, y / 8, 2, 64) - 0.5) * 0.025;
     const i = (y * N + x) * 4;
     img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * v);
     img.data[i + 3] = 255;

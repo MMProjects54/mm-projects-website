@@ -4,7 +4,7 @@ Run with the site served on :8095:  PORT=8095 node src/serve.mjs  then  python3 
 from playwright.sync_api import sync_playwright
 
 SITE = 'http://localhost:8095'
-ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+ARGS = []
 results = []
 
 
@@ -14,10 +14,7 @@ def check(name, ok):
 
 
 def canvas_has_picture(pg):
-    return pg.evaluate("""(() => { const v = MMStudio.view(); const url = v.snapshot('image/png');
-      return new Promise(r => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = 60; c.height = 40;
-      const g = c.getContext('2d'); g.drawImage(i, 0, 0, 60, 40); const d = g.getImageData(0, 0, 60, 40).data; let lo = 255, hi = 0;
-      for (let k = 0; k < d.length; k += 4) { const s = d[k] + d[k+1] + d[k+2]; lo = Math.min(lo, s); hi = Math.max(hi, s); } r(hi - lo > 200); }; i.src = url; }); })()""")
+    return pg.evaluate("document.querySelectorAll('#mw-stage svg.wall-view__canvas rect').length > 5")
 
 
 with sync_playwright() as p:
@@ -29,10 +26,12 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(SITE + '/design.html')
     pg.wait_for_selector('#mw-stage.is-ready', timeout=15000)
-    check('preview starts', pg.locator('#mw-stage canvas').count() == 1)
+    check('preview starts', pg.locator('#mw-stage svg.wall-view__canvas').count() == 1)
     pg.wait_for_function('MMStudio.view().refined', timeout=60000)
     check('picture is drawn (not blank)', canvas_has_picture(pg))
     check('high-quality pass finishes', pg.evaluate('MMStudio.view().refined'))
+    check('flat front view: wall fills its exact proportions', pg.evaluate("(() => { const a = MMStudio.view().project(0, 0), b = MMStudio.view().project(3600, 2400); return Math.abs((b.x - a.x) / (a.y - b.y) - 1.5) < 0.01; })()"))
+    check('no side walls or ceiling drawn', pg.locator('#mw-stage .mw-wall').count() == 1)
     check('page is not indexed', pg.locator('meta[name=robots][content=noindex]').count() == 1)
     check('typical room marked approximate', 'Using typical sizes' in pg.inner_text('#mw-body'))
     check('measurements hidden by default', pg.locator('#mw-overlay .dim').count() == 0)
@@ -111,7 +110,7 @@ with sync_playwright() as p:
 
     # tap the TV in the preview to select it
     pg.click('#tab-room'); pg.wait_for_timeout(200)
-    c = pg.evaluate("(() => { const t = MMStudio.layout().tv; const p = MMStudio.view().project(t.x + t.w / 2, t.y + t.h / 2, 60); return p; })()")
+    c = pg.evaluate("(() => { const t = MMStudio.layout().tv; return MMStudio.view().project(t.x + t.w / 2, t.y + t.h / 2); })()")
     sb = pg.locator('#mw-stage').bounding_box()
     pg.mouse.click(sb['x'] + c['x'], sb['y'] + c['y']); pg.wait_for_timeout(300)
     check('tapping the TV opens the TV tab', pg.locator('#tab-tv.is-on').count() == 1)

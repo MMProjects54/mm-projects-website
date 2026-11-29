@@ -118,7 +118,6 @@ export function designPage(ctx) {
     path: 'design.html',
     noindex: true,
     head: `<link rel="stylesheet" href="assets/studio-${v}/studio.css">
-<link rel="modulepreload" href="assets/three-r170/three.module.min.js">
 <script type="module" src="assets/studio-${v}/studio.js"></script>`,
     body: `<section class="mw-hero" aria-labelledby="mw-title">
   <picture class="mw-hero__media"><source type="image/webp" srcset="images/studio/media-wall-hero.webp"><img src="images/studio/media-wall-hero.jpg" alt="" width="${img.width}" height="${img.height}" fetchpriority="high"></picture>

@@ -1,374 +1,222 @@
-// Media Wall Studio: the live front view.
-// The wall is built as real 3D objects and seen through a fixed camera facing it.
-// Every change draws straight away; once the customer pauses, a "refine" pass
-// blends several frames with soft shadows and ambient occlusion for a photo-like finish.
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+// Media Wall Studio: the live front elevation.
+// A flat, straight-on, to-scale drawing of the wall (SVG, in millimetres).
+// Redrawn instantly on every change; crisp at any size and easy to export later.
 import { layout } from './model.js';
-import { oakFloor, plaster, rug, tvPicture, windowView } from './textures.js';
+import { oakFloor, plaster } from './textures.js';
 
-const MM = 0.001;
-const FOV = 34;
+const NS = 'http://www.w3.org/2000/svg';
+const r1 = (n) => Math.round(n * 10) / 10;
 
 export function webglAvailable() {
-  try {
-    const c = document.createElement('canvas');
-    return Boolean(window.WebGL2RenderingContext && c.getContext('webgl2'));
-  } catch {
-    return false;
-  }
-}
-
-/** Blends each new frame into a running average (soft shadows, smooth AO). */
-class AccumulatePass extends Pass {
-  constructor() {
-    super();
-    this.weight = 1;
-    const opts = { type: THREE.HalfFloatType };
-    this.acc = new THREE.WebGLRenderTarget(1, 1, opts);
-    this.tmp = new THREE.WebGLRenderTarget(1, 1, opts);
-    const vertexShader = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-    this.mix = new THREE.ShaderMaterial({
-      uniforms: { tNew: { value: null }, tAcc: { value: null }, w: { value: 1 } },
-      vertexShader,
-      fragmentShader: 'uniform sampler2D tNew; uniform sampler2D tAcc; uniform float w; varying vec2 vUv; void main(){ gl_FragColor = mix(texture2D(tAcc, vUv), texture2D(tNew, vUv), w); }',
-      depthTest: false, depthWrite: false,
-    });
-    this.copy = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null } },
-      vertexShader,
-      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }',
-      depthTest: false, depthWrite: false,
-    });
-    this.quad = new FullScreenQuad(this.mix);
-  }
-  setSize(w, h) { this.acc.setSize(w, h); this.tmp.setSize(w, h); }
-  render(renderer, writeBuffer, readBuffer) {
-    this.mix.uniforms.tNew.value = readBuffer.texture;
-    this.mix.uniforms.tAcc.value = this.acc.texture;
-    this.mix.uniforms.w.value = this.weight;
-    this.quad.material = this.mix;
-    renderer.setRenderTarget(this.tmp);
-    this.quad.render(renderer);
-    [this.acc, this.tmp] = [this.tmp, this.acc];
-    this.copy.uniforms.tDiffuse.value = this.acc.texture;
-    this.quad.material = this.copy;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    this.quad.render(renderer);
-  }
+  return true; // kept for compatibility: the elevation needs no 3D support
 }
 
 export class WallView {
   constructor(host, { onRender } = {}) {
     this.host = host;
     this.onRender = onRender || (() => {});
-    this.quality = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760 ? 1 : 2;
     this.light = 'day';
     this.zoom = { z: 1, cx: 0.5, cy: 0.5 };
+    this.refined = true;
     this.pending = false;
-    this.refined = false;
-    this.refineFrames = this.quality > 1 ? 14 : 8;
 
-    const r = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality > 1 ? 2 : 1.75));
-    r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.domElement.className = 'wall-view__canvas';
-    r.domElement.setAttribute('aria-hidden', 'true');
-    host.prepend(r.domElement);
-    this.renderer = r;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'wall-view__canvas');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Front view of your wall design');
+    host.prepend(svg);
+    this.svg = svg;
 
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0e110f');
-    const pmrem = new THREE.PMREMGenerator(r);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
-    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
-
-    // post-processing: scene -> ambient occlusion -> frame blending -> colour output
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(r, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
-    this.ao.blendIntensity = 1;
-    this.ao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1, thickness: 2, scale: 2.2, samples: this.quality > 1 ? 16 : 12 });
-    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-    this.composer.addPass(this.ao);
-    this.accum = new AccumulatePass();
-    this.composer.addPass(this.accum);
-    this.composer.addPass(new OutputPass());
-
-    this.tex = { floor: oakFloor(this.quality), plaster: plaster(), rug: rug(), picture: tvPicture(), window: windowView() };
-    this.mat = this.makeMaterials();
-    new THREE.TextureLoader().load('images/studio/tv-screen.jpg', (t) => {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      this.mat.screen.emissiveMap = t;
-      this.mat.screen.needsUpdate = true;
-      this.requestRender();
-    });
-
-    this.hemi = new THREE.HemisphereLight('#fff7ee', '#8c7864', 1);
-    // daylight: a broad, soft light from a window front-left, falling off across the room
-    this.sun = new THREE.SpotLight('#ffeedd', 60, 0, 0.95, 1, 1.6);
-    this.sun.castShadow = true;
-    const sm = this.quality > 1 ? 2048 : 1024;
-    this.sun.shadow.mapSize.set(sm, sm);
-    this.sun.shadow.bias = -0.0003;
-    this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 4;
-    this.bounce = new THREE.DirectionalLight('#ffe9d6', 0.3);
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.bounce, this.bounce.target);
-    this.spots = [];
-
-    this.room = new THREE.Group();
-    this.parts = new THREE.Group();
-    this.scene.add(this.room, this.parts);
-    this.raycaster = new THREE.Raycaster();
+    const wood = oakFloor(window.innerWidth > 760 ? 2 : 1);
+    const pl = plaster();
+    this.urls = { wood: wood.map.toDataURL('image/jpeg', 0.85), plaster: pl.map.toDataURL('image/jpeg', 0.85) };
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
   }
 
-  makeMaterials() {
-    const { floor, plaster: pl, rug: rg } = this.tex;
-    return {
-      wall: new THREE.MeshStandardMaterial({ color: '#b3a696', map: pl.map, bumpMap: pl.bump, bumpScale: 0.35, roughness: 0.95, envMapIntensity: 0.3 }),
-      ceiling: new THREE.MeshStandardMaterial({ color: '#d9d3cb', roughness: 0.97, envMapIntensity: 0.25 }),
-      floor: new THREE.MeshStandardMaterial({ color: '#e4d0b8', map: floor.map, bumpMap: floor.bump, bumpScale: 0.6, roughnessMap: floor.rough, roughness: 0.9, envMapIntensity: 0.8 }),
-      rug: new THREE.MeshStandardMaterial({ color: '#9c948a', map: rg, bumpMap: rg, bumpScale: 2, roughness: 1, envMapIntensity: 0.2 }),
-      skirting: new THREE.MeshStandardMaterial({ color: '#f0ece5', roughness: 0.42, envMapIntensity: 0.5 }),
-      tvBody: new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.45, metalness: 0.5 }),
-      screen: new THREE.MeshPhysicalMaterial({ color: '#030405', roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, emissive: '#ffffff', emissiveMap: this.tex.picture, emissiveIntensity: 1 }),
-      soundbar: new THREE.MeshStandardMaterial({ color: '#232427', roughness: 0.9 }),
-      recess: new THREE.MeshStandardMaterial({ color: '#0b0c0d', roughness: 0.95 }),
-      white: new THREE.MeshStandardMaterial({ color: '#f1efea', roughness: 0.4, envMapIntensity: 0.5 }),
-      doorLeaf: new THREE.MeshStandardMaterial({ color: '#ece9e2', roughness: 0.5, envMapIntensity: 0.4 }),
-      chrome: new THREE.MeshStandardMaterial({ color: '#d8d8d8', roughness: 0.2, metalness: 1 }),
-      glass: new THREE.MeshBasicMaterial({ map: this.tex.window, toneMapped: false }),
-      dark: new THREE.MeshStandardMaterial({ color: '#2b2b2b', roughness: 0.6 }),
-      downlight: new THREE.MeshStandardMaterial({ color: '#f4f1ea', emissive: '#ffd8a8', emissiveIntensity: 0, roughness: 0.4 }),
-      ring: new THREE.MeshStandardMaterial({ color: '#e6e3dd', roughness: 0.3, metalness: 0.2 }),
-    };
-  }
-
-  // ------------------------------------------------------------------ build
+  // ------------------------------------------------------------------ drawing
   setDesign(d) {
     this.design = d;
-    this.clear(this.room);
-    this.clear(this.parts);
-    this.buildRoom(d);
-    this.buildParts(d);
-    this.frame();
-    this.applyLight();
     this.requestRender();
   }
 
-  clear(group) {
-    group.traverse((o) => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); });
-    group.clear();
+  setLight(mode) {
+    this.light = mode === 'evening' ? 'evening' : 'day';
+    this.requestRender();
   }
 
-  add(group, geo, mat, x, y, z, { part = null, cast = true, receive = true } = {}) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = cast;
-    m.receiveShadow = receive;
-    if (part) m.userData.part = part;
-    group.add(m);
-    return m;
+  requestRender() {
+    if (this.pending) return;
+    this.pending = true;
+    requestAnimationFrame(() => {
+      this.pending = false;
+      this.draw();
+    });
   }
 
-  buildRoom(d) {
-    const W = d.room.width * MM;
-    const H = d.room.height * MM;
-    this.W = W;
-    this.H = H;
-    const { mat } = this;
-    const D = Math.max(d.room.depth * MM, 9);
-    this.depth = D;
-
-    this.add(this.room, new THREE.PlaneGeometry(W, H), mat.wall, 0, H / 2, 0, { cast: false });
-    const f = this.add(this.room, new THREE.PlaneGeometry(W, D), mat.floor, 0, 0, D / 2, { cast: false });
-    f.rotation.x = -Math.PI / 2;
-    const fr = new THREE.Vector2(W / this.tex.floor.metresAlong, D / this.tex.floor.metresAcross);
-    for (const t of [mat.floor.map, mat.floor.bumpMap, mat.floor.roughnessMap]) t.repeat.copy(fr);
-    const c = this.add(this.room, new THREE.PlaneGeometry(W, D), mat.ceiling, 0, H, D / 2, { cast: false });
-    c.rotation.x = Math.PI / 2;
-    for (const sx of [-1, 1]) {
-      const s = this.add(this.room, new THREE.PlaneGeometry(D, H), mat.wall, sx * W / 2, H / 2, D / 2, { cast: false });
-      s.rotation.y = -sx * Math.PI / 2;
-    }
-    mat.wall.map.repeat.set(W / 2.2, H / 2.2);
-    mat.wall.bumpMap.repeat.set(W / 0.6, H / 0.6);
-
-    // rug in front of the wall
-    const rw = Math.min(2.6, W * 0.7), rd = 1.7;
-    this.add(this.room, new THREE.BoxGeometry(rw, 0.012, rd), mat.rug, 0, 0.006, 0.75 + rd / 2, { cast: false });
-    mat.rug.map.repeat.set(rw / 0.7, rd / 0.7);
-
-    // skirting with a small rounded top (skips doors)
-    const sk = { h: 0.12, t: 0.018 };
-    const doors = d.room.items.filter((it) => it.type === 'door').map((it) => [it.x * MM - W / 2 - 0.07, (it.x + it.w) * MM - W / 2 + 0.07]).sort((a, b) => a[0] - b[0]);
-    let x0 = -W / 2;
-    for (const [a, b] of [...doors, [W / 2, W / 2]]) {
-      if (a - x0 > 0.01) {
-        this.add(this.room, new THREE.BoxGeometry(a - x0, sk.h - 0.008, sk.t), mat.skirting, (x0 + a) / 2, (sk.h - 0.008) / 2, sk.t / 2, { cast: false });
-        this.add(this.room, new RoundedBoxGeometry(a - x0, 0.016, sk.t - 0.004, 2, 0.006), mat.skirting, (x0 + a) / 2, sk.h - 0.008, (sk.t - 0.004) / 2, { cast: false });
-      }
-      x0 = Math.max(x0, b);
-    }
-    for (const sx of [-1, 1]) this.add(this.room, new THREE.BoxGeometry(sk.t, sk.h, D), mat.skirting, sx * (W / 2 - sk.t / 2), sk.h / 2, D / 2, { cast: false });
-
-    // ceiling downlights: wall washers, lit in the evening
-    this.spots.forEach((s) => this.scene.remove(s, s.target));
-    this.spots = [];
-    const n = Math.max(2, Math.min(5, Math.round(W / 1.2)));
-    for (let i = 0; i < n; i++) {
-      const x = -W / 2 + (W * (i + 0.5)) / n;
-      this.add(this.room, new THREE.CylinderGeometry(0.048, 0.048, 0.004, 32), mat.ring, x, H - 0.002, 0.5, { cast: false, receive: false });
-      this.add(this.room, new THREE.CylinderGeometry(0.036, 0.036, 0.006, 32), mat.downlight, x, H - 0.003, 0.5, { cast: false, receive: false });
-      const s = new THREE.SpotLight('#ffc58c', 0, 0, 0.7, 1, 2);
-      s.position.set(x, H - 0.03, 0.5);
-      s.target.position.set(x, H * 0.25, 0);
-      s.castShadow = true;
-      const ss = this.quality > 1 ? 1024 : 512;
-      s.shadow.mapSize.set(ss, ss);
-      s.shadow.bias = -0.0005;
-      s.shadow.normalBias = 0.02;
-      s.userData.base = s.position.clone();
-      this.scene.add(s, s.target);
-      this.spots.push(s);
-    }
-
-    for (const it of d.room.items) this.buildItem(it, W);
+  /** The area shown when not zoomed: the whole wall, a margin and a strip of floor. */
+  baseBox() {
+    const W = this.design.room.width, H = this.design.room.height;
+    const m = Math.max(140, Math.max(W, H) * 0.05);
+    const floor = Math.max(180, H * 0.1);
+    let x = -m, y = -m, w = W + 2 * m, h = H + m + floor;
+    // keep the wall centred in the preview's shape
+    const aspect = this.cw / this.ch || 1.6;
+    if (w / h < aspect) { const nw = h * aspect; x -= (nw - w) / 2; w = nw; } else { const nh = w / aspect; y -= (nh - h) / 2; h = nh; }
+    return { x, y, w, h };
   }
 
-  buildItem(it, W) {
-    const { mat } = this;
-    const g = this.room;
-    const x = it.x * MM - W / 2;
-    const y = it.y * MM;
-    const w = it.w * MM;
-    const h = it.h * MM;
-    const cx = x + w / 2;
-    const cy = y + h / 2;
-    const part = `item:${it.id}`;
-    if (it.type === 'door') {
-      const a = 0.07, t = 0.02;
-      this.add(g, new THREE.BoxGeometry(a, h + a, t), mat.skirting, x - a / 2, (h + a) / 2, t / 2, { part });
-      this.add(g, new THREE.BoxGeometry(a, h + a, t), mat.skirting, x + w + a / 2, (h + a) / 2, t / 2, { part });
-      this.add(g, new THREE.BoxGeometry(w + 2 * a, a, t), mat.skirting, cx, h + a / 2, t / 2, { part });
-      this.add(g, new THREE.BoxGeometry(w - 0.006, h - 0.004, 0.04), mat.doorLeaf, cx, h / 2, -0.012, { part });
-      for (const py of [h * 0.3, h * 0.72]) this.add(g, new THREE.BoxGeometry(w * 0.7, 0.004, 0.002), mat.dark, cx, py, 0.009, { part, cast: false });
-      const hx = x + w - 0.08;
-      this.add(g, new THREE.BoxGeometry(0.13, 0.016, 0.016), mat.chrome, hx - 0.04, 1.0, 0.04, { part });
-      this.add(g, new THREE.CylinderGeometry(0.025, 0.025, 0.01, 20).rotateX(Math.PI / 2), mat.chrome, hx, 1.0, 0.012, { part });
-    } else if (it.type === 'window') {
-      const a = 0.06, t = 0.06;
-      this.add(g, new THREE.PlaneGeometry(w, h), mat.glass, cx, cy, -0.03, { part, cast: false, receive: false });
-      this.add(g, new THREE.BoxGeometry(a, h, t), mat.white, x + a / 2, cy, 0, { part });
-      this.add(g, new THREE.BoxGeometry(a, h, t), mat.white, x + w - a / 2, cy, 0, { part });
-      this.add(g, new THREE.BoxGeometry(w, a, t), mat.white, cx, y + h - a / 2, 0, { part });
-      this.add(g, new THREE.BoxGeometry(w, a, t), mat.white, cx, y + a / 2, 0, { part });
-      this.add(g, new THREE.BoxGeometry(0.04, h - 2 * a, 0.04), mat.white, cx, cy, -0.005, { part });
-      this.add(g, new THREE.BoxGeometry(w + 0.1, 0.03, 0.12), mat.white, cx, y - 0.015, 0.06, { part });
-    } else if (it.type === 'radiator') {
-      const depth = 0.07;
-      this.add(g, new THREE.BoxGeometry(w, h, depth - 0.01), mat.white, cx, cy, 0.045, { part });
-      const n = Math.floor(w / 0.05);
-      const geo = new THREE.BoxGeometry(0.02, h - 0.03, 0.006);
-      for (let i = 0; i < n; i++) {
-        const m = this.add(g, geo, mat.white, x + 0.025 + (i * (w - 0.05)) / Math.max(1, n - 1), cy, 0.045 + depth / 2 - 0.002, { part, cast: false });
-        if (i) m.userData.sharedGeo = true;
-      }
-      this.add(g, new THREE.CylinderGeometry(0.015, 0.015, 0.09, 16), mat.chrome, x - 0.03, y - 0.02, 0.05, { part });
-      this.add(g, new THREE.CylinderGeometry(0.015, 0.015, 0.06, 16), mat.chrome, x + w + 0.03, y - 0.02, 0.05, { part });
-    } else if (it.type === 'socket') {
-      this.add(g, new RoundedBoxGeometry(w, h, 0.01, 2, 0.004), mat.white, cx, cy, 0.005, { part });
-      for (const sx of [-1, 1]) this.add(g, new THREE.BoxGeometry(w * 0.16, h * 0.12, 0.004), mat.dark, cx + sx * w * 0.26, cy + h * 0.25, 0.011, { part, cast: false });
-    }
+  viewBox() {
+    const b = this.baseBox();
+    const z = this.zoom.z;
+    if (z <= 1.001) return b;
+    const w = b.w / z, h = b.h / z;
+    return { x: b.x + this.zoom.cx * b.w - w / 2, y: b.y + this.zoom.cy * b.h - h / 2, w, h };
   }
 
-  buildParts(d) {
-    const W = d.room.width * MM;
+  draw() {
+    if (!this.design) return;
+    const d = this.design;
+    const W = d.room.width, H = d.room.height;
+    const Y = (y) => H - y; // mm from floor -> svg y
+    const vb = this.viewBox();
+    this.vb = vb;
+    this.svg.setAttribute('viewBox', `${r1(vb.x)} ${r1(vb.y)} ${r1(vb.w)} ${r1(vb.h)}`);
+    const evening = this.light === 'evening';
+    const big = { x: -W * 2 - 5000, w: W * 5 + 10000 };
     const p = layout(d);
-    const { mat } = this;
-    const g = this.parts;
-    if (p.tv) {
-      const r = p.tv;
-      const w = r.w * MM, h = r.h * MM;
-      const cx = r.x * MM - W / 2 + w / 2;
-      const cy = r.y * MM + h / 2;
-      const depth = 0.026;
-      const recessed = d.tv.mount === 'recessed';
-      const zBack = recessed ? -0.02 : 0.04;
-      if (recessed) {
-        const m = 0.025;
-        this.add(g, new THREE.PlaneGeometry(w + 2 * m, h + 2 * m), mat.recess, cx, cy, 0.0015, { part: 'tv', cast: false });
-      } else {
-        this.add(g, new THREE.BoxGeometry(w * 0.4, h * 0.35, zBack), mat.dark, cx, cy, zBack / 2, { part: 'tv' });
-      }
-      this.add(g, new RoundedBoxGeometry(w, h, depth, 2, 0.003), mat.tvBody, cx, cy, zBack + depth / 2, { part: 'tv' });
-      const bezel = Math.min(0.006, w * 0.004);
-      this.add(g, new THREE.PlaneGeometry(w - 2 * bezel, h - 2 * bezel), mat.screen, cx, cy, zBack + depth + 0.0006, { part: 'tv', cast: false });
-    }
+    const floorH = Math.max(180, H * 0.1) + 4000;
+    const items = d.room.items.map((it) => this.item(it, Y)).join('');
+    let out = `<defs>
+  <pattern id="mw-plaster" patternUnits="userSpaceOnUse" width="700" height="700"><image href="${this.urls.plaster}" width="700" height="700" preserveAspectRatio="none"/></pattern>
+  <pattern id="mw-wood" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>
+  <linearGradient id="mw-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eeebe6"/><stop offset="1" stop-color="#e2ddd6"/></linearGradient>
+  <linearGradient id="mw-wallshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.07"/><stop offset="0.25" stop-color="#000" stop-opacity="0"/><stop offset="0.85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.05"/></linearGradient>
+  <linearGradient id="mw-corner-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="mw-corner-r" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="mw-floorshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.18"/><stop offset="0.06" stop-color="#000" stop-opacity="0.04"/><stop offset="1" stop-color="#000" stop-opacity="0.12"/></linearGradient>
+  <linearGradient id="mw-gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.10"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.02"/><stop offset="0.46" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="mw-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bcd2e6"/><stop offset="0.6" stop-color="#e9f0f3"/><stop offset="0.62" stop-color="#b7c4a7"/><stop offset="1" stop-color="#8d9e7d"/></linearGradient>
+  <radialGradient id="mw-wash" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffd6a0" stop-opacity="0.62"/><stop offset="0.35" stop-color="#ffc98a" stop-opacity="0.34"/><stop offset="0.7" stop-color="#ffc07a" stop-opacity="0.1"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></radialGradient>
+  <clipPath id="mw-wallclip"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath>
+  <filter id="mw-shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2a2018" flood-opacity="0.22"/></filter>
+  <filter id="mw-shadow-sm" x="-20%" y="-50%" width="140%" height="220%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#2a2018" flood-opacity="0.25"/></filter>
+</defs>
+<rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="url(#mw-bg)"/>
+<g class="mw-wall">
+  <rect x="0" y="0" width="${W}" height="${H}" fill="#d5ccc0"/>
+  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.9"/>
+  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#mw-wallshade)"/>
+  <rect x="0" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-l)"/>
+  <rect x="${W - Math.min(260, W * 0.08)}" y="0" width="${Math.min(260, W * 0.08)}" height="${H}" fill="url(#mw-corner-r)"/>
+</g>
+<g class="mw-floor">
+  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="#cdb497"/>
+  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="url(#mw-wood)" style="mix-blend-mode:multiply" opacity="0.6"/>
+  <rect x="${big.x}" y="${H}" width="${big.w}" height="${Math.max(180, H * 0.1)}" fill="url(#mw-floorshade)"/>
+</g>
+${this.skirting(d, Y)}
+${items}`;
+    // parts in front of the wall
     if (p.soundbar) {
       const r = p.soundbar;
-      const w = r.w * MM, h = r.h * MM;
-      const cx = r.x * MM - W / 2 + w / 2;
-      const cy = r.y * MM + h / 2;
-      this.add(g, new RoundedBoxGeometry(w, h, 0.095, 3, 0.022), mat.soundbar, cx, cy, 0.03 + 0.0475, { part: 'soundbar' });
+      out += `<g data-part="soundbar" filter="url(#mw-shadow-sm)"><rect x="${r1(r.x)}" y="${r1(Y(r.y + r.h))}" width="${r1(r.w)}" height="${r1(r.h)}" rx="${r1(Math.min(22, r.h / 2))}" fill="#26272a"/>
+        <rect x="${r1(r.x + 14)}" y="${r1(Y(r.y + r.h) + 8)}" width="${r1(r.w - 28)}" height="${r1(r.h - 22)}" rx="10" fill="#2f3033"/>
+        <rect x="${r1(r.x + r.w / 2 - 30)}" y="${r1(Y(r.y) - 8)}" width="60" height="3" rx="1.5" fill="#55575b"/></g>`;
     }
+    if (p.tv) out += this.tv(d, p.tv, Y, evening);
+    if (evening) {
+      out += `<rect class="mw-night" x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="#0d0907" opacity="0.66" pointer-events="none"/>`;
+      const n = Math.max(2, Math.min(5, Math.round(W / 1200)));
+      out += '<g clip-path="url(#mw-wallclip)" pointer-events="none">';
+      for (let i = 0; i < n; i++) {
+        const x = (W * (i + 0.5)) / n;
+        out += `<ellipse cx="${r1(x)}" cy="${r1(-H * 0.05)}" rx="${r1(Math.min(W / n, 1500) * 0.62)}" ry="${r1(H * 0.85)}" fill="url(#mw-wash)"/>`;
+      }
+      out += '</g>';
+      if (p.tv && d.tv.screen) out += this.screen(p.tv, Y, 0.9);
+    }
+    this.svg.innerHTML = out;
+    this.onRender(this);
+    this.host.dispatchEvent(new CustomEvent('refined'));
   }
 
-  // ------------------------------------------------------------------ camera
-  frame() {
-    if (!this.design) return;
-    const W = this.W, H = this.H;
-    const aspect = this.cw / this.ch || 1.6;
-    const t = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const viewH = H * 1.17;
-    const viewW = W * 1.08;
-    const dist = Math.max(viewH / 2 / t, viewW / 2 / (t * aspect));
-    const ty = Math.min(H * 0.46, 1.15);
-    this.dist = dist;
-    this.camera.aspect = aspect;
-    this.camera.position.set(0, ty, dist);
-    this.camera.lookAt(0, ty - 0.035 * H, 0);
-    this.camera.far = dist + this.depth + 5;
-    this.applyZoom();
-    this.sunBase = new THREE.Vector3(-W * 0.5 - 0.9, H * 1.15, 1.7);
-    this.sun.position.copy(this.sunBase);
-    this.sun.target.position.set(W * 0.08, H * 0.42, 0);
-    this.sun.shadow.camera.near = 0.3;
-    this.sun.shadow.camera.far = 25;
-    this.bounce.position.set(W, H * 0.3, 4);
-    this.bounce.target.position.set(0, H * 0.5, 0);
+  skirting(d, Y) {
+    const W = d.room.width;
+    const h = 120;
+    const doors = d.room.items.filter((it) => it.type === 'door').map((it) => [it.x - 70, it.x + it.w + 70]).sort((a, b) => a[0] - b[0]);
+    let x0 = 0, out = '';
+    for (const [a, b] of [...doors, [W, W]]) {
+      if (a - x0 > 5) out += `<rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="${h}" fill="#f2eee8"/><rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="6" fill="#fff" opacity="0.7"/><rect x="${r1(x0)}" y="${Y(h) + 6}" width="${r1(a - x0)}" height="3" fill="#000" opacity="0.06"/>`;
+      x0 = Math.max(x0, b);
+    }
+    return `<g class="mw-skirting">${out}</g>`;
   }
 
-  applyZoom() {
-    const { z } = this.zoom;
-    const fw = this.cw, fh = this.ch;
-    if (!fw || !fh) return;
-    if (z <= 1.001) {
-      this.zoom = { z: 1, cx: 0.5, cy: 0.5 };
-      this.camera.clearViewOffset();
-    } else {
-      const vw = fw / z, vh = fh / z;
-      this.zoom.cx = Math.min(1 - 0.5 / z, Math.max(0.5 / z, this.zoom.cx));
-      this.zoom.cy = Math.min(1 - 0.5 / z, Math.max(0.5 / z, this.zoom.cy));
-      this.camera.setViewOffset(fw, fh, this.zoom.cx * fw - vw / 2, this.zoom.cy * fh - vh / 2, vw, vh);
+  item(it, Y) {
+    const x = it.x, y = Y(it.y + it.h), w = it.w, h = it.h;
+    const part = `item:${it.id}`;
+    if (it.type === 'door') {
+      const a = 70;
+      return `<g data-part="${part}">
+        <rect x="${x - a}" y="${y - a}" width="${w + 2 * a}" height="${h + a}" fill="#efebe5"/>
+        <rect x="${x - a}" y="${y - a}" width="${w + 2 * a}" height="${h + a}" fill="none" stroke="#000" stroke-opacity="0.08" stroke-width="3"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8e3db"/>
+        <rect x="${x + w * 0.14}" y="${y + h * 0.08}" width="${w * 0.72}" height="${h * 0.36}" rx="4" fill="none" stroke="#000" stroke-opacity="0.09" stroke-width="5"/>
+        <rect x="${x + w * 0.14}" y="${y + h * 0.52}" width="${w * 0.72}" height="${h * 0.4}" rx="4" fill="none" stroke="#000" stroke-opacity="0.09" stroke-width="5"/>
+        <rect x="${x + w - 140}" y="${Y(1000) - 9}" width="110" height="18" rx="9" fill="#b9b9b9"/><circle cx="${x + w - 70}" cy="${Y(1000)}" r="26" fill="#cfcfcf"/>
+      </g>`;
     }
-    this.camera.updateProjectionMatrix();
+    if (it.type === 'window') {
+      const f = 60;
+      return `<g data-part="${part}">
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#mw-sky)"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#f5f3ef" stroke-width="${f * 2}"/>
+        <rect x="${x + w / 2 - 20}" y="${y}" width="40" height="${h}" fill="#f5f3ef"/>
+        <rect x="${x - 50}" y="${y + h}" width="${w + 100}" height="32" fill="#f5f3ef" filter="url(#mw-shadow-sm)"/>
+      </g>`;
+    }
+    if (it.type === 'radiator') {
+      const n = Math.max(4, Math.floor(w / 50));
+      let cols = '';
+      for (let i = 0; i < n; i++) cols += `<rect x="${r1(x + 8 + (i * (w - 16)) / n)}" y="${y + 10}" width="${r1((w - 16) / n - 8)}" height="${h - 20}" rx="6" fill="#ffffff" opacity="0.55"/>`;
+      return `<g data-part="${part}" filter="url(#mw-shadow-sm)"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#eeece8"/>${cols}
+        <rect x="${x - 40}" y="${y + h - 4}" width="26" height="70" rx="6" fill="#c9c9c9"/><rect x="${x + w + 14}" y="${y + h - 4}" width="26" height="70" rx="6" fill="#c9c9c9"/></g>`;
+    }
+    if (it.type === 'socket') {
+      return `<g data-part="${part}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#f7f6f3" stroke="#000" stroke-opacity="0.08" stroke-width="2"/>
+        <rect x="${x + w * 0.18}" y="${y + h * 0.22}" width="${w * 0.16}" height="${h * 0.16}" rx="2" fill="#9a9a9a"/><rect x="${x + w * 0.66}" y="${y + h * 0.22}" width="${w * 0.16}" height="${h * 0.16}" rx="2" fill="#9a9a9a"/></g>`;
+    }
+    return '';
+  }
+
+  screen(r, Y, opacity = 1) {
+    const b = Math.max(6, Math.min(10, r.w * 0.005));
+    const x = r.x + b, y = Y(r.y + r.h) + b, w = r.w - 2 * b, h = r.h - 2 * b;
+    return `<g pointer-events="none" opacity="${opacity}"><svg x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" viewBox="0 0 768 432" preserveAspectRatio="xMidYMid slice"><image href="images/studio/tv-screen.jpg" width="768" height="432"/></svg>
+      <rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" fill="url(#mw-gloss)"/></g>`;
+  }
+
+  tv(d, r, Y, evening) {
+    const recessed = d.tv.mount === 'recessed';
+    const y = Y(r.y + r.h);
+    let out = `<g data-part="tv"${recessed ? '' : ' filter="url(#mw-shadow)"'}>`;
+    if (recessed) out += `<rect x="${r1(r.x - 30)}" y="${r1(y - 30)}" width="${r1(r.w + 60)}" height="${r1(r.h + 60)}" rx="4" fill="#141414"/>`;
+    out += `<rect x="${r1(r.x)}" y="${r1(y)}" width="${r1(r.w)}" height="${r1(r.h)}" rx="6" fill="#111214"/>`;
+    if (d.tv.screen && !evening) out += this.screen(r, Y);
+    else if (!d.tv.screen) out += `<rect x="${r1(r.x + 8)}" y="${r1(y + 8)}" width="${r1(r.w - 16)}" height="${r1(r.h - 16)}" fill="#08090a"/><rect x="${r1(r.x + 8)}" y="${r1(y + 8)}" width="${r1(r.w - 16)}" height="${r1(r.h - 16)}" fill="url(#mw-gloss)"/>`;
+    out += `<rect x="${r1(r.x + r.w / 2 - 18)}" y="${r1(y + r.h - 5)}" width="36" height="3" rx="1.5" fill="#3a3b3e"/></g>`;
+    return out;
+  }
+
+  // ------------------------------------------------------------------ view
+  resize() {
+    const rect = this.host.getBoundingClientRect();
+    this.cw = Math.max(1, Math.round(rect.width));
+    this.ch = Math.max(1, Math.round(rect.height));
+    this.requestRender();
   }
 
   setZoom(z, anchor) {
@@ -382,114 +230,46 @@ export class WallView {
       this.zoom.cy = py - (ay - 0.5) / nz;
     }
     this.zoom.z = nz;
-    this.applyZoom();
+    this.clampZoom();
     this.requestRender();
+  }
+
+  clampZoom() {
+    const z = this.zoom.z;
+    if (z <= 1.001) { this.zoom = { z: 1, cx: 0.5, cy: 0.5 }; return; }
+    this.zoom.cx = Math.min(1 - 0.5 / z, Math.max(0.5 / z, this.zoom.cx));
+    this.zoom.cy = Math.min(1 - 0.5 / z, Math.max(0.5 / z, this.zoom.cy));
   }
 
   panBy(dx, dy) {
     if (this.zoom.z <= 1) return;
     this.zoom.cx -= dx / this.cw / this.zoom.z;
     this.zoom.cy -= dy / this.ch / this.zoom.z;
-    this.applyZoom();
+    this.clampZoom();
     this.requestRender();
   }
 
-  // ------------------------------------------------------------------ light
-  setLight(mode) {
-    this.light = mode === 'evening' ? 'evening' : 'day';
-    this.applyLight();
-    this.requestRender();
-  }
-
-  applyLight() {
-    const evening = this.light === 'evening';
-    this.hemi.intensity = evening ? 0.16 : 0.28;
-    this.hemi.color.set(evening ? '#ffcf9e' : '#fff7ee');
-    this.hemi.groundColor.set(evening ? '#2a1d14' : '#8c7864');
-    this.sun.intensity = evening ? 0 : 52;
-    this.sun.castShadow = !evening;
-    this.bounce.intensity = evening ? 0 : 0.25;
-    this.scene.environmentIntensity = evening ? 0.04 : 0.35;
-    for (const s of this.spots) { s.intensity = evening ? 8 : 0; s.castShadow = evening; }
-    this.mat.downlight.emissiveIntensity = evening ? 3 : 0;
-    this.mat.glass.color.set(evening ? '#1c2436' : '#ffffff');
-    this.renderer.toneMappingExposure = evening ? 1.2 : 0.9;
-    if (this.design) this.mat.screen.emissiveIntensity = this.design.tv.screen ? (evening ? 0.85 : 1.25) : 0;
-  }
-
-  // ------------------------------------------------------------------ draw
-  resize() {
-    const rect = this.host.getBoundingClientRect();
-    this.cw = Math.max(1, Math.round(rect.width));
-    this.ch = Math.max(1, Math.round(rect.height));
-    this.renderer.setSize(this.cw, this.ch, false);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(this.cw, this.ch);
-    this.frame();
-    this.requestRender();
-  }
-
-  requestRender() {
-    this.refined = false;
-    clearTimeout(this.refineTimer);
-    cancelAnimationFrame(this.refineRaf);
-    if (this.pending) return;
-    this.pending = true;
-    requestAnimationFrame(() => {
-      this.pending = false;
-      this.renderFast();
-      this.refineTimer = setTimeout(() => this.refine(), 260);
-    });
-  }
-
-  /** Quick draw while things are changing. */
-  renderFast() {
-    if (!this.design) return;
-    this.jitter(0);
-    this.ao.enabled = false;
-    this.accum.weight = 1;
-    this.composer.render();
-    this.onRender(this);
-  }
-
-  /** Several soft-shadow frames with ambient occlusion, blended together. */
-  refine() {
-    let k = 0;
-    const step = () => {
-      this.jitter(k + 1);
-      this.ao.enabled = true;
-      this.accum.weight = 1 / (k + 1);
-      this.composer.render();
-      k++;
-      if (k < this.refineFrames) this.refineRaf = requestAnimationFrame(step);
-      else { this.jitter(0); this.refined = true; this.host.dispatchEvent(new CustomEvent('refined')); }
-    };
-    this.refineRaf = requestAnimationFrame(step);
-  }
-
-  /** Move the lights a little each frame so shadows blend into soft edges. */
-  jitter(k) {
-    if (!this.sunBase) return;
-    const a = k * 2.399963, rr = k ? Math.sqrt(k / this.refineFrames) : 0;
-    const ox = Math.cos(a) * rr, oy = Math.sin(a) * rr;
-    this.sun.position.set(this.sunBase.x + ox * 0.9, this.sunBase.y + oy * 0.6, this.sunBase.z + oy * 0.5);
-    for (const s of this.spots) s.position.set(s.userData.base.x + ox * 0.05, s.userData.base.y, s.userData.base.z + oy * 0.05);
-  }
-
-  project(xmm, ymm, zmm = 0) {
-    const v = new THREE.Vector3(xmm * MM - this.W / 2, ymm * MM, zmm * MM).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.cw, y: ((1 - v.y) / 2) * this.ch };
+  /** Wall point in mm (from the left corner and the floor) to pixels in the preview. */
+  project(xmm, ymm) {
+    const vb = this.vb || this.viewBox();
+    const s = Math.min(this.cw / vb.w, this.ch / vb.h);
+    const ox = (this.cw - vb.w * s) / 2, oy = (this.ch - vb.h * s) / 2;
+    const H = this.design.room.height;
+    return { x: ox + (xmm - vb.x) * s, y: oy + (H - ymm - vb.y) * s };
   }
 
   pick(px, py) {
-    const ndc = new THREE.Vector2((px / this.cw) * 2 - 1, -(py / this.ch) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObjects([...this.parts.children, ...this.room.children], false);
-    const hit = hits.find((h) => h.object.userData.part);
-    return hit ? hit.object.userData.part : null;
+    const rect = this.host.getBoundingClientRect();
+    const overlay = this.host.querySelector('.mw-overlay');
+    if (overlay) overlay.style.display = 'none';
+    const el = document.elementFromPoint(rect.left + px, rect.top + py);
+    if (overlay) overlay.style.display = '';
+    const g = el && el.closest && el.closest('[data-part]');
+    return g ? g.getAttribute('data-part') : null;
   }
 
-  snapshot(type = 'image/jpeg', q = 0.9) {
-    return this.renderer.domElement.toDataURL(type, q);
+  /** The current drawing as a standalone SVG string (for the PDF later). */
+  snapshot() {
+    return new XMLSerializer().serializeToString(this.svg);
   }
 }
