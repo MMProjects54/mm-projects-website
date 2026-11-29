@@ -135,7 +135,7 @@ function structuredData(ctx) {
   return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
-export function documentShell(ctx, { title, description, path, body, noindex = false }) {
+export function documentShell(ctx, { title, description, path, body, noindex = false, head = '' }) {
   const { settings } = ctx;
   const url = settings.siteUrl ? `${settings.siteUrl}/${path}` : '';
   const shareImg = settings.siteUrl ? `${settings.siteUrl}/${settings.seo.shareImage}` : '';
@@ -166,6 +166,7 @@ ${shareImg ? `<meta property="og:image" content="${esc(shareImg)}">` : ''}
 <link rel="stylesheet" href="assets/site.css?v=${ctx.version}">
 ${ctx.page === 'home' ? structuredData(ctx) : ''}
 <script src="assets/site.js?v=${ctx.version}" defer></script>
+${head}
 </head>
 <body class="page-${ctx.page}">
 <a class="skip-link" href="#main">Skip to content</a>

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseTally } from './lib/html.mjs';
-import { homePage, servicesPage, privacyPage, notFoundPage } from './pages.mjs';
+import { homePage, servicesPage, privacyPage, notFoundPage, designPage } from './pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public');
@@ -159,8 +159,20 @@ async function build() {
   await cp(join(ROOT, 'fonts'), join(OUT, 'fonts'), { recursive: true });
   await cp(join(ROOT, 'favicon.ico'), join(OUT, 'favicon.ico'));
 
+  // ---- Design Studio (Three.js copied as-is; studio files in a versioned folder so browsers never mix old and new)
+  await cp(join(ROOT, 'vendor/three'), join(OUT, 'assets/three-r170'), { recursive: true });
+  const studioFiles = (await readdir(join(ROOT, 'src/studio'))).filter((f) => f.endsWith('.js')).sort();
+  const studioCss = await readFile(join(ROOT, 'src/styles/studio.css'), 'utf8');
+  const studioHash = createHash('sha1');
+  studioHash.update(studioCss);
+  for (const f of studioFiles) studioHash.update(await readFile(join(ROOT, 'src/studio', f)));
+  const studioVersion = studioHash.digest('hex').slice(0, 8);
+  await mkdir(join(OUT, `assets/studio-${studioVersion}`), { recursive: true });
+  for (const f of studioFiles) await cp(join(ROOT, 'src/studio', f), join(OUT, `assets/studio-${studioVersion}`, f));
+  await writeFile(join(OUT, `assets/studio-${studioVersion}/studio.css`), studioCss);
+
   // ---- pages
-  const base = { settings, text, services, projects, reviews, privacy, imageSizes, version };
+  const base = { settings, text, services, projects, reviews, privacy, imageSizes, version, studioVersion };
   const make = (page) => ({
     ...base,
     page,
@@ -172,6 +184,7 @@ async function build() {
     'services.html': servicesPage(make('services')),
     'privacy.html': privacyPage(make('privacy')),
     '404.html': notFoundPage(make('404')),
+    'design.html': designPage(make('design')),
   };
   for (const [file, html] of Object.entries(pages)) await writeFile(join(OUT, file), html.replace(/\n\s*\n/g, '\n'));
 
@@ -208,6 +221,12 @@ async function build() {
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+/design.html
+  X-Robots-Tag: noindex
+
+/design
+  X-Robots-Tag: noindex
 `);
 
   // ---- report
