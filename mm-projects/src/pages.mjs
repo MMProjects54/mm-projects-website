@@ -164,6 +164,7 @@ export function designPage(ctx) {
     </div>
     <div class="mw-panel" id="mw-panel">
       <div class="mw-body" id="mw-body" role="tabpanel"></div>
+      <div class="mw-toast" id="mw-toast" role="status" aria-live="polite" hidden></div>
       <div class="mw-foot" id="mw-foot"></div>
     </div>
   </div>

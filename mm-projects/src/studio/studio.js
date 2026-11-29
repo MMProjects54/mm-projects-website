@@ -1,4 +1,4 @@
-// Media Wall Studio: the page controller (panel, preview controls, saving).
+// Media Wall Studio: the page controller (steps, options, preview controls, saving).
 import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects } from './model.js';
 import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch } from './materials.js';
 import { WallView, webglAvailable } from './scene.js';
@@ -12,42 +12,67 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 const ICON = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  minus: '<path d="M5 12h14"/>',
-  ruler: '<path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="m7 12 2 2M10 9l2 2M13 6l2 2"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   expand: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   shrink: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
-  fit: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M8 10v4M16 10v4"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  reset: '<path d="M4 4v6h6"/><path d="M5.5 15a7 7 0 1 0 1.6-7.3L4 10"/>',
+  star: '<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/>',
 };
 const icon = (name, size = 18) => `<svg class="mw-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
+// Little front-view drawings for the option cards (64 x 40).
+const ill = (inner) => `<svg class="mw-ill" viewBox="0 0 64 40" aria-hidden="true"><rect class="mw-ill__wall" x="2" y="2" width="60" height="33" rx="2"/><path class="mw-ill__floor" d="M2 35.5h60"/>${inner}</svg>`;
+const TVR = (x = 22, y = 11, w = 20, h = 11) => `<rect class="mw-ill__tv" x="${x}" y="${y}" width="${w}" height="${h}" rx="1"/>`;
+const SLATS = (x0, x1) => Array.from({ length: Math.floor((x1 - x0) / 3) }, (_, i) => `<path class="mw-ill__line" d="M${x0 + 1.5 + i * 3} 3v32"/>`).join('');
+const ILL = {
+  tvOn: ill(TVR()),
+  tvOff: ill(SLATS(4, 60)),
+  surface: ill(`<rect class="mw-ill__soft" x="23.5" y="12.5" width="20" height="11" rx="1"/>${TVR()}`),
+  recessed: ill(`<rect class="mw-ill__line" x="19.5" y="8.5" width="25" height="17" rx="1"/>${TVR()}`),
+  sbNone: ill(TVR(22, 12)),
+  sbBelow: ill(`${TVR(22, 9)}<rect class="mw-ill__tv" x="26" y="23" width="12" height="2" rx="1"/>`),
+  sbAbove: ill(`${TVR(22, 14)}<rect class="mw-ill__tv" x="26" y="9" width="12" height="2" rx="1"/>`),
+  bbOn: ill(`<rect class="mw-ill__fill" x="14" y="6" width="36" height="22" rx="1"/>${TVR()}`),
+  bbOff: ill(TVR()),
+  bbAuto: ill(`<rect class="mw-ill__fill" x="17" y="7" width="30" height="19" rx="1"/>${TVR()}`),
+  bbCustom: ill(`<rect class="mw-ill__fill" x="8" y="5" width="48" height="25" rx="1"/>${TVR()}`),
+  square: ill(`<rect class="mw-ill__fill" x="14" y="7" width="36" height="21"/>`),
+  rounded: ill(`<rect class="mw-ill__fill" x="14" y="7" width="36" height="21" rx="7"/>`),
+  door: ill(`<rect class="mw-ill__fill" x="8" y="12" width="12" height="23"/>`),
+  window: ill(`<rect class="mw-ill__fill" x="22" y="8" width="20" height="16"/><path class="mw-ill__line" d="M32 8v16"/>`),
+  radiator: ill(`<rect class="mw-ill__fill" x="20" y="25" width="24" height="7"/><path class="mw-ill__line" d="M24 26v5M28 26v5M32 26v5M36 26v5M40 26v5"/>`),
+  socket: ill(`<rect class="mw-ill__fill" x="44" y="26" width="6" height="4" rx="1"/>`),
+  full: ill(SLATS(3, 61)),
+  left: ill(SLATS(3, 19)),
+  right: ill(SLATS(45, 61)),
+  both: ill(SLATS(3, 17) + SLATS(47, 61)),
+  centre: ill(SLATS(18, 46)),
+  'behind-tv': ill(SLATS(15, 49) + TVR()),
+};
+
 const TABS = [
-  { id: 'room', label: 'Room & Dimensions' },
-  { id: 'tv', label: 'TV' },
-  { id: 'backboard', label: 'Backboard' },
-  { id: 'panels', label: 'Wall Panels' },
+  { id: 'room', label: 'Room & Dimensions', title: 'Your wall', lead: 'Tell us the size of the wall. Everything in the preview is drawn to scale.' },
+  { id: 'tv', label: 'TV', title: 'Your TV', lead: 'Choose a screen size and where it sits on the wall.' },
+  { id: 'backboard', label: 'Backboard', title: 'Backboard', lead: 'A feature panel that frames the TV, hides cables and can glow with LED light.' },
   { id: 'cabinets', label: 'Cabinets', soon: true, lead: 'Floating or floor-standing storage, made to fit your wall.', items: ['Width, height, depth and number of units', 'Handleless, push-to-open or handled doors and drawers', 'Rounded or square ends', 'Cashmere, taupe, stone grey, sage, oak, walnut and more'] },
+  { id: 'panels', label: 'Wall Panels', title: 'Wall panels', lead: 'Add texture across the whole wall or just parts of it. Mix finishes if you like.' },
   { id: 'shelving', label: 'Shelving', soon: true, lead: 'Tall shelving and display units on one or both sides.', items: ['Open, enclosed or glass-fronted', 'Number of shelves and spacing', 'Lit shelves and vertical LED channels', 'Floating shelves and recessed niches'] },
-  { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
   { id: 'lighting', label: 'Lighting', soon: true, lead: 'The finishing touch that makes a media wall glow.', items: ['LED behind the backboard, under and over cabinets', 'Shelf, niche and ceiling lighting', 'Warm, natural or cool white', 'Brightness, and compare on and off'] },
+  { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
   { id: 'finishes', label: 'Room Finishes', soon: true, lead: 'Make the room look like yours.', items: ['Wall and ceiling colour', 'Carpet, laminate, LVT, timber, herringbone or tiles', 'Skirting boards'] },
-  { id: 'review', label: 'Review & Enquiry' },
+  { id: 'review', label: 'Review & Enquiry', title: 'Your design', lead: 'Check everything looks right. You can go back and change anything.' },
 ];
-const OPEN_TABS = TABS;
 
 // ------------------------------------------------------------------ state
 let design = defaultDesign();
-const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false };
+const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false, open: new Set() };
 const history = { past: [], future: [] };
 let committed = JSON.stringify(design);
 
@@ -61,7 +86,7 @@ function load() {
     if (saved.ui) {
       ui.measure = saved.ui.measure === true;
       ui.light = saved.ui.light === 'evening' ? 'evening' : 'day';
-      if (OPEN_TABS.some((t) => t.id === saved.ui.tab)) ui.tab = saved.ui.tab;
+      if (TABS.some((t) => t.id === saved.ui.tab)) ui.tab = saved.ui.tab;
       (saved.ui.visited || []).forEach((t) => ui.visited.add(t));
     }
     ui.restored = true;
@@ -114,6 +139,30 @@ function setPath(obj, path, value) {
   target[last] = value;
 }
 
+/** When the wall gets wider or narrower, keep things where they belong. */
+function rescaleWidth(prev, next) {
+  if (!prev || prev === next) return;
+  const k = next / prev;
+  for (const s of design.panels) {
+    const atLeft = s.x <= 1, atRight = s.x + s.w >= prev - 1;
+    if (atLeft && atRight) { s.x = 0; s.w = next; }
+    else if (atRight) s.x = Math.max(0, next - s.w);
+    else if (!atLeft) s.x = Math.round(((s.x + s.w / 2) * k - s.w / 2) / 10) * 10;
+  }
+  for (const it of design.room.items) it.x = Math.max(0, Math.round(((it.x + it.w / 2) * k - it.w / 2) / 10) * 10);
+  design.tv.offsetX = Math.round((design.tv.offsetX * k) / 10) * 10;
+  design.backboard.offsetX = Math.round((design.backboard.offsetX * k) / 10) * 10;
+}
+
+/** A TV size that suits the wall and the viewing distance. */
+function recommendedTv() {
+  const dist = Math.max(1500, design.room.depth - 900);
+  const byDistance = dist / 1.8 / 25.4;
+  const byWall = (design.room.width * 0.5) / 25.4 / 0.8716;
+  const target = Math.min(byDistance, byWall);
+  return [...TV_SIZES].reverse().find((n) => n <= target) || TV_SIZES[0];
+}
+
 // ------------------------------------------------------------------ preview
 let view = null;
 const stage = $('#mw-stage');
@@ -128,7 +177,7 @@ function drawOverlay() {
 function startPreview() {
   if (!webglAvailable()) {
     stage.classList.add('is-fallback');
-    $('#mw-loading').innerHTML = `<p><strong>The live preview can't run on this browser.</strong><br>You can still plan your wall here and send it to us.</p>`;
+    $('#mw-loading').innerHTML = '<p><strong>The live preview can’t run on this browser.</strong><br>You can still plan your wall here and send it to us.</p>';
     return;
   }
   try {
@@ -143,41 +192,42 @@ function startPreview() {
   }
 }
 
-// ------------------------------------------------------------------ panel HTML
-const field = ({ path, label, unit = 'mm', min, max, step = 10, hint = '', id }) => {
-  const fid = id || `f-${path.replace(/\./g, '-')}`;
-  return `<div class="mw-field">
-    <label for="${fid}">${esc(label)}</label>
-    <div class="mw-num">
-      <button type="button" class="mw-num__btn" data-step="-${step}" data-for="${fid}" aria-label="Decrease ${esc(label)}">${icon('minus', 16)}</button>
-      <input id="${fid}" type="number" inputmode="numeric" data-path="${path}" min="${min}" max="${max}" step="${step}" value="${esc(getPath(design, path) ?? '')}">
-      <span class="mw-num__unit">${unit}</span>
-      <button type="button" class="mw-num__btn" data-step="${step}" data-for="${fid}" aria-label="Increase ${esc(label)}">${icon('plus', 16)}</button>
-    </div>
-    ${hint ? `<p class="mw-hint">${esc(hint)}</p>` : ''}
-  </div>`;
-};
+// ------------------------------------------------------------------ building blocks
+const idOf = (path) => path.replace(/\./g, '-');
 
-const segmented = (path, options, label) => `<div class="mw-field">
-  ${label ? `<span class="mw-label" id="l-${path.replace(/\./g, '-')}">${esc(label)}</span>` : ''}
-  <div class="mw-seg" role="radiogroup"${label ? ` aria-labelledby="l-${path.replace(/\./g, '-')}"` : ''}>
-    ${options.map(([value, text]) => {
-      const on = String(getPath(design, path)) === String(value);
-      return `<button type="button" role="radio" aria-checked="${on}" class="mw-seg__opt${on ? ' is-on' : ''}" data-set="${path}" data-value="${esc(value)}">${esc(text)}</button>`;
-    }).join('')}
-  </div>
-</div>`;
-
-const slider = ({ path, label, min, max, step = 10, unit = 'mm', extra = '' }) => {
-  const fid = `s-${path.replace(/\./g, '-')}`;
-  return `<div class="mw-field">
-  <div class="mw-field__row"><label for="${fid}">${esc(label)}</label>${extra}</div>
-  <div class="mw-slider">
-    <input id="${fid}" type="range" data-path="${path}" min="${min}" max="${max}" step="${step}" value="${esc(getPath(design, path))}">
-    <div class="mw-num mw-num--compact"><input type="number" inputmode="numeric" data-path="${path}" min="${min}" max="${max}" step="${step}" value="${esc(getPath(design, path))}" aria-label="${esc(label)} in ${unit}"><span class="mw-num__unit">${unit}</span></div>
-  </div>
+/** A size or position: slider plus an editable number, always in step. */
+const dim = ({ path, label, min, max, step = 10, unit = 'mm', extra = '', hint = '' }) => {
+  const v = getPath(design, path);
+  const lo = Math.floor(Math.min(min, v) / step) * step, hi = Math.ceil(Math.max(max, v) / step) * step;
+  return `<div class="mw-field mw-dim">
+  <div class="mw-dim__row"><label for="f-${idOf(path)}">${esc(label)}</label>${extra}
+    <div class="mw-num mw-num--compact"><input id="f-${idOf(path)}" type="number" inputmode="numeric" data-path="${path}" min="${min}" step="${step}" value="${esc(v)}"><span class="mw-num__unit">${unit}</span></div></div>
+  <input id="s-${idOf(path)}" class="mw-range" type="range" data-path="${path}" min="${lo}" max="${hi}" step="${step}" value="${esc(v)}" aria-label="${esc(label)}">
+  ${hint ? `<p class="mw-hint">${hint}</p>` : ''}
 </div>`;
 };
+
+/** Picture cards for a choice. options: [value, label, illustration, note?] */
+const cards = (path, options, label, cls = '') => `<div class="mw-field">
+  ${label ? `<span class="mw-label" id="l-${idOf(path)}">${esc(label)}</span>` : ''}
+  <div class="mw-cards ${cls}" role="radiogroup"${label ? ` aria-labelledby="l-${idOf(path)}"` : ` aria-label="${esc(path)}"`}>
+  ${options.map(([value, text, art, note]) => {
+    const on = String(getPath(design, path)) === String(value);
+    return `<button type="button" role="radio" aria-checked="${on}" class="mw-card${on ? ' is-on' : ''}" data-set="${path}" data-value="${esc(value)}">${art || ''}<span class="mw-card__text"><span class="mw-card__label">${esc(text)}</span>${note ? `<span class="mw-card__note">${esc(note)}</span>` : ''}</span></button>`;
+  }).join('')}
+  </div></div>`;
+
+/** Plain buttons that look like cards (actions rather than choices). */
+const actionCards = (attr, options, cls = '') => `<div class="mw-cards ${cls}">${options.map(([value, text, art]) => `<button type="button" class="mw-card mw-card--add" ${attr}="${esc(value)}">${art}<span class="mw-card__label">${icon('plus', 14)}${esc(text)}</span></button>`).join('')}</div>`;
+
+const toggle = (path, text) => `<label class="mw-switch"><input type="checkbox" role="switch" data-bool="${path}"${getPath(design, path) ? ' checked' : ''}><span class="mw-switch__track" aria-hidden="true"></span><span>${text}</span></label>`;
+
+const chips = (path, values, fmt, label) => `<div class="mw-field">${label ? `<span class="mw-label">${esc(label)}</span>` : ''}<div class="mw-chips" role="radiogroup"${label ? ` aria-label="${esc(label)}"` : ''}>${values.map((v) => {
+  const on = String(getPath(design, path)) === String(v);
+  return `<button type="button" role="radio" aria-checked="${on}" class="mw-chip${on ? ' is-on' : ''}" data-set="${path}" data-value="${esc(v)}">${fmt(v)}</button>`;
+}).join('')}</div></div>`;
+
+const more = (id, summaryText, body) => `<details class="mw-more" data-more="${id}"${ui.open.has(id) ? ' open' : ''}><summary>${esc(summaryText)}</summary><div class="mw-more__body">${body}</div></details>`;
 
 function notesFor(part) {
   const list = checks(normalise(design)).filter((c) => !part || c.part === part);
@@ -185,6 +235,55 @@ function notesFor(part) {
   return `<ul class="mw-notes" role="list">${list.map((c) => `<li class="mw-note mw-note--${c.level}">${icon(c.level === 'warn' ? 'alert' : 'info', 16)}<span>${esc(c.msg)}</span></li>`).join('')}</ul>`;
 }
 
+// Swatch pictures are painted once, then reused straight away on later redraws (no flicker).
+const swatchUrls = new Map();
+const swatchStyle = (key, paintHex) => {
+  if (paintHex) return ` style="background:${paintHex}"`;
+  const url = swatchUrls.get(key);
+  return url ? ` style="background-image:url(${url})" data-done="1"` : '';
+};
+
+const finishPicker = (path, ids, current, currentPaint) => `<div class="mw-swatches" role="radiogroup" aria-label="Finish">
+  ${ids.map((id) => {
+    const on = id === current;
+    const key = `f:${id}`;
+    return `<button type="button" role="radio" aria-checked="${on}" class="mw-sw${on ? ' is-on' : ''}" data-set="${path}" data-value="${id}">
+      <span class="mw-sw__img" data-sw="${key}"${swatchStyle(key, id === 'paint' ? PAINTS.find((c) => c.id === currentPaint).hex : null)}></span>
+      <span class="mw-sw__name">${esc(id === 'paint' ? 'Painted' : finishById(id).name)}</span></button>`;
+  }).join('')}
+</div>`;
+
+const paintPicker = (path, current) => `<div class="mw-field"><span class="mw-label">Colour: <strong>${esc(PAINTS.find((c) => c.id === current).name)}</strong></span>
+  <div class="mw-colours" role="radiogroup" aria-label="Paint colour">
+  ${PAINTS.map((c) => `<button type="button" role="radio" aria-checked="${c.id === current}" class="mw-colour${c.id === current ? ' is-on' : ''}" data-set="${path}" data-value="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"><span style="background:${c.hex}"></span></button>`).join('')}
+  </div></div>`;
+
+const profilePicker = (path, sec) => `<div class="mw-swatches mw-swatches--profiles" role="radiogroup" aria-label="Panel type">
+  ${PROFILES.map((p) => {
+    const on = p.id === sec.profile;
+    const fin = p.finishes.includes(finishById(sec.finish).kind) ? sec.finish : finishesFor(p.id)[0].id;
+    const key = `p:${p.id}:${fin}:${sec.paint}`;
+    return `<button type="button" role="radio" aria-checked="${on}" class="mw-sw${on ? ' is-on' : ''}" data-set="${path}" data-value="${p.id}">
+      <span class="mw-sw__img" data-sw="${key}"${swatchStyle(key, p.id === 'painted' ? PAINTS.find((c) => c.id === sec.paint).hex : null)}></span><span class="mw-sw__name">${esc(p.name)}</span></button>`;
+  }).join('')}
+</div>`;
+
+function fillSwatches() {
+  const todo = $$('[data-sw]').filter((el) => !el.dataset.done && !el.style.background);
+  const step = () => {
+    const el = todo.shift();
+    if (!el) return;
+    const key = el.dataset.sw;
+    const [kind, a, b, c] = key.split(':');
+    const url = kind === 'f' ? swatchFor(a) : kind === 'p' && a !== 'painted' ? profileSwatch(a, b, c) : null;
+    if (url) { swatchUrls.set(key, url); el.style.backgroundImage = `url(${url})`; }
+    el.dataset.done = '1';
+    setTimeout(step, 0);
+  };
+  setTimeout(step, 20);
+}
+
+// ------------------------------------------------------------------ steps
 function roomPanel() {
   const r = design.room;
   const counts = {};
@@ -195,31 +294,23 @@ function roomPanel() {
     return `<li class="mw-item" data-item="${esc(it.id)}">
       <div class="mw-item__head"><strong>${t.label} ${counts[it.type]}</strong>
         <button type="button" class="mw-icon-btn" data-remove="${i}" aria-label="Remove ${t.label} ${counts[it.type]}">${icon('trash', 17)}</button></div>
-      <div class="mw-grid2">
-        ${field({ path: `${base}.x`, label: 'From left corner', min: 0, max: r.width })}
-        ${t.onFloor ? '' : field({ path: `${base}.y`, label: 'From floor', min: 0, max: r.height })}
-        ${field({ path: `${base}.w`, label: 'Width', min: 50, max: r.width })}
-        ${field({ path: `${base}.h`, label: 'Height', min: 50, max: r.height })}
-      </div>
+      ${dim({ path: `${base}.x`, label: 'From the left corner', min: 0, max: Math.max(0, r.width - it.w) })}
+      ${t.onFloor ? '' : dim({ path: `${base}.y`, label: 'Up from the floor', min: 0, max: Math.max(0, r.height - it.h) })}
+      ${more(`item-${it.id}`, 'Change its size', `${dim({ path: `${base}.w`, label: 'Width', min: 50, max: Math.min(r.width, it.type === 'socket' ? 400 : 3000) })}${dim({ path: `${base}.h`, label: 'Height', min: 50, max: Math.min(r.height, it.type === 'socket' ? 300 : 2400) })}`)}
     </li>`;
   }).join('');
   return `<div class="mw-section">
-    <h2 class="mw-h">Your wall</h2>
-    <p class="mw-lead">Measure the wall you want to design, from corner to corner. The preview scales to your sizes.</p>
-    ${r.approx ? `<p class="mw-approx">${icon('info', 16)}<span>Using typical sizes. Swap in your own measurements when you have them.</span></p>` : ''}
-    <div class="mw-grid2">
-      ${field({ path: 'room.width', label: 'Wall width', min: LIMITS.width[0], max: LIMITS.width[1] })}
-      ${field({ path: 'room.height', label: 'Ceiling height', min: LIMITS.height[0], max: LIMITS.height[1] })}
-    </div>
-    ${field({ path: 'room.depth', label: 'Room depth', min: LIMITS.depth[0], max: LIMITS.depth[1], hint: 'From this wall to the wall opposite. It helps us judge viewing distance.' })}
-    <label class="mw-check"><input type="checkbox" data-bool="room.approx"${r.approx ? ' checked' : ''}><span>I’m not sure of the exact sizes</span></label>
-    ${r.approx ? '' : `<button type="button" class="mw-link" data-action="typical">Don’t know your sizes? Use a typical room</button>`}
+    ${r.approx ? `<p class="mw-approx">${icon('info', 16)}<span>We’ve started with a typical living room wall. Just change the sizes to match yours.</span></p>` : ''}
+    ${dim({ path: 'room.width', label: 'Wall width', min: 1500, max: 8000, hint: 'Corner to corner, along the floor.' })}
+    ${dim({ path: 'room.height', label: 'Ceiling height', min: 2000, max: 3600, hint: 'Floor to ceiling. Most UK homes are 2300 to 2500 mm.' })}
+    ${r.approx ? '' : '<button type="button" class="mw-link mw-link--small" data-action="typical">Not sure? Use typical sizes</button>'}
+    ${more('room-depth', 'Room depth (helps us suggest a TV size)', dim({ path: 'room.depth', label: 'From this wall to the wall opposite', min: 2000, max: 9000 }))}
   </div>
   <div class="mw-section">
-    <h3 class="mw-h3">On this wall</h3>
-    <p class="mw-lead">Add anything the design needs to work around.</p>
+    <h3 class="mw-h3">Anything on this wall?</h3>
+    <p class="mw-lead">Add doors, windows, radiators or sockets so the design works around them.</p>
     ${items ? `<ul class="mw-items" role="list">${items}</ul>` : ''}
-    <div class="mw-add">${Object.entries(ITEM_TYPES).map(([k, t]) => `<button type="button" class="mw-chip" data-add="${k}">${icon('plus', 15)}${t.label}</button>`).join('')}</div>
+    ${actionCards('data-add', Object.entries(ITEM_TYPES).map(([k, t]) => [k, t.label, ILL[k]]), 'mw-cards--4')}
     ${notesFor('room')}
   </div>`;
 }
@@ -228,155 +319,94 @@ function tvPanel() {
   const tv = design.tv;
   const W = design.room.width;
   const s = tvSize(tv);
-  if (!tv.on) {
-    return `<div class="mw-section">
-      <h2 class="mw-h">TV</h2>
-      ${segmented('tv.on', [[true, 'Include a TV'], [false, 'No TV']])}
-      <p class="mw-lead">No TV: this will be a decorative feature wall. You can add one back at any time.</p>
-    </div>`;
-  }
-  const preset = !tv.custom && TV_SIZES.includes(tv.size);
-  return `<div class="mw-section">
-    <h2 class="mw-h">TV</h2>
-    ${segmented('tv.on', [[true, 'Include a TV'], [false, 'No TV']])}
-  </div>
+  const onOff = cards('tv.on', [[true, 'Add a TV', ILL.tvOn], [false, 'No TV', ILL.tvOff, 'Feature wall only']], '', 'mw-cards--2');
+  if (!tv.on) return `<div class="mw-section">${onOff}<p class="mw-hint">Without a TV, your wall becomes a decorative feature wall. You can add one back at any time.</p></div>`;
+  const rec = recommendedTv();
+  return `<div class="mw-section">${onOff}</div>
   <div class="mw-section">
     <h3 class="mw-h3">Screen size</h3>
     <div class="mw-chips" role="radiogroup" aria-label="Screen size">
-      ${TV_SIZES.map((n) => { const on = !tv.custom && tv.size === n; return `<button type="button" role="radio" aria-checked="${on}" class="mw-chip${on ? ' is-on' : ''}" data-size="${n}">${n}″</button>`; }).join('')}
+      ${TV_SIZES.map((n) => { const on = !tv.custom && tv.size === n; return `<button type="button" role="radio" aria-checked="${on}" class="mw-chip mw-chip--tv${on ? ' is-on' : ''}${n === rec ? ' is-rec' : ''}" data-size="${n}">${n}″${n === rec ? '<span class="mw-chip__tag">Suits your room</span>' : ''}</button>`; }).join('')}
     </div>
-    <div class="mw-grid2">
-      ${tv.custom ? '' : field({ path: 'tv.size', label: preset ? 'Or another size' : 'Screen size', unit: 'inch', min: LIMITS.tvSize[0], max: LIMITS.tvSize[1], step: 1 })}
-    </div>
-    <p class="mw-hint">${tv.custom ? 'Your TV' : `A ${tv.size}″ TV`} is about <strong>${s.w} × ${s.h} mm</strong>.</p>
-    <label class="mw-check"><input type="checkbox" data-bool="tv.custom"${tv.custom ? ' checked' : ''}><span>Enter my TV’s exact size</span></label>
-    ${tv.custom ? `<div class="mw-grid2">${field({ path: 'tv.w', label: 'TV width', min: 300, max: 3000 })}${field({ path: 'tv.h', label: 'TV height', min: 200, max: 2000 })}</div>` : ''}
+    <p class="mw-hint">${tv.custom ? 'Your TV is' : `A ${tv.size}″ TV is about`} <strong>${s.w} × ${s.h} mm</strong>.</p>
+    ${more('tv-exact', 'Know your TV’s exact size?', `${toggle('tv.custom', 'Use my TV’s exact size')}${tv.custom ? `${dim({ path: 'tv.w', label: 'TV width', min: 500, max: 2500 })}${dim({ path: 'tv.h', label: 'TV height', min: 300, max: 1500 })}` : dim({ path: 'tv.size', label: 'Screen size', unit: 'inch', step: 1, min: LIMITS.tvSize[0], max: 100 })}`)}
   </div>
   <div class="mw-section">
     <h3 class="mw-h3">Position</h3>
-    ${segmented('tv.mount', [['surface', 'On the wall'], ['recessed', 'Recessed']], 'Mounting')}
-    ${slider({ path: 'tv.centreY', label: 'Height to centre of TV', min: 500, max: Math.max(600, design.room.height - 300) })}
-    ${slider({ path: 'tv.offsetX', label: 'Left or right of centre', min: -Math.round(W / 2), max: Math.round(W / 2), extra: tv.offsetX ? '<button type="button" class="mw-link mw-link--small" data-action="centre-tv">Centre it</button>' : '<span class="mw-tag">Centred</span>' })}
+    ${dim({ path: 'tv.centreY', label: 'Height to the middle of the TV', min: 700, max: Math.max(800, design.room.height - 400), hint: 'About 1100 to 1250 mm suits most sofas.' })}
+    ${dim({ path: 'tv.offsetX', label: 'Left or right', min: -Math.round(W / 2 - s.w / 2), max: Math.round(W / 2 - s.w / 2), extra: tv.offsetX ? '<button type="button" class="mw-pill-btn" data-action="centre-tv">Centre</button>' : '<span class="mw-tag">Centred</span>' })}
+    ${cards('tv.mount', [['surface', 'On the wall', ILL.surface], ['recessed', 'Set into the wall', ILL.recessed]], 'Mounting', 'mw-cards--2')}
   </div>
   <div class="mw-section">
-    <h3 class="mw-h3">Sound and cables</h3>
-    ${segmented('tv.soundbar', [['none', 'No soundbar'], ['below', 'Below TV'], ['above', 'Above TV']], 'Soundbar')}
-    <div class="mw-field">
-      <label for="f-cables">Cables</label>
-      <select id="f-cables" class="mw-select" data-path="tv.cables">${CABLE_OPTIONS.map(([k, t]) => `<option value="${k}"${tv.cables === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
-    </div>
-    <label class="mw-check"><input type="checkbox" data-bool="tv.screen"${tv.screen ? ' checked' : ''}><span>Show a picture on the screen</span></label>
+    ${cards('tv.soundbar', [['none', 'None', ILL.sbNone], ['below', 'Below', ILL.sbBelow], ['above', 'Above', ILL.sbAbove]], 'Soundbar', 'mw-cards--3')}
+    ${chips('tv.cables', CABLE_OPTIONS.map(([k]) => k), (k) => esc(CABLE_OPTIONS.find(([x]) => x === k)[1]), 'Cables')}
     ${notesFor('tv')}
   </div>`;
-}
-
-// Finish and colour pickers. Images are painted after the panel appears (see fillSwatches).
-const finishPicker = (path, ids, current, paintPath, currentPaint) => `<div class="mw-swatches" role="radiogroup" aria-label="Finish">
-  ${ids.map((id) => {
-    const f = finishById(id);
-    const on = id === current;
-    return `<button type="button" role="radio" aria-checked="${on}" class="mw-sw${on ? ' is-on' : ''}" data-set="${path}" data-value="${id}">
-      <span class="mw-sw__img" data-sw="${id === 'paint' ? `paint:${currentPaint}` : `f:${id}`}"${id === 'paint' ? ` style="background:${PAINTS.find((c) => c.id === currentPaint).hex}"` : ''}></span>
-      <span class="mw-sw__name">${esc(id === 'paint' ? 'Painted' : f.name)}</span></button>`;
-  }).join('')}
-</div>`;
-
-const paintPicker = (path, current) => `<div class="mw-field"><span class="mw-label">Colour: ${esc(PAINTS.find((c) => c.id === current).name)}</span>
-  <div class="mw-colours" role="radiogroup" aria-label="Paint colour">
-  ${PAINTS.map((c) => `<button type="button" role="radio" aria-checked="${c.id === current}" class="mw-colour${c.id === current ? ' is-on' : ''}" data-set="${path}" data-value="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"><span style="background:${c.hex}"></span></button>`).join('')}
-  </div></div>`;
-
-const profilePicker = (path, sec) => `<div class="mw-swatches mw-swatches--profiles" role="radiogroup" aria-label="Panel type">
-  ${PROFILES.map((p) => {
-    const on = p.id === sec.profile;
-    const fin = p.finishes.includes(finishById(sec.finish).kind) ? sec.finish : finishesFor(p.id)[0].id;
-    return `<button type="button" role="radio" aria-checked="${on}" class="mw-sw${on ? ' is-on' : ''}" data-set="${path}" data-value="${p.id}">
-      <span class="mw-sw__img" data-sw="p:${p.id}:${fin}:${sec.paint}"${p.id === 'painted' ? ` style="background:${PAINTS.find((c) => c.id === sec.paint).hex}"` : ''}></span><span class="mw-sw__name">${esc(p.name)}</span></button>`;
-  }).join('')}
-</div>`;
-
-function fillSwatches() {
-  const todo = $$('[data-sw]').filter((el) => !el.dataset.done && !el.dataset.sw.startsWith('paint:'));
-  const step = () => {
-    const el = todo.shift();
-    if (!el) return;
-    const [kind, a, b, c] = el.dataset.sw.split(':');
-    const url = kind === 'f' ? swatchFor(a) : kind === 'p' && a !== 'painted' ? profileSwatch(a, b, c) : null;
-    if (url) el.style.backgroundImage = `url(${url})`;
-    el.dataset.done = '1';
-    setTimeout(step, 0);
-  };
-  setTimeout(step, 30);
 }
 
 function backboardPanel() {
   const B = design.backboard;
   const L = layout(normalise(design));
-  if (!B.on) {
-    return `<div class="mw-section"><h2 class="mw-h">Backboard</h2>
-      <p class="mw-lead">A feature panel behind the TV that frames it, hides the cables and can glow with LED light.</p>
-      ${segmented('backboard.on', [[true, 'Add a backboard'], [false, 'No backboard']])}</div>`;
-  }
+  const onOff = cards('backboard.on', [[true, 'Add a backboard', ILL.bbOn], [false, 'No backboard', ILL.bbOff]], '', 'mw-cards--2');
+  if (!B.on) return `<div class="mw-section">${onOff}</div>`;
   const W = design.room.width, H = design.room.height;
-  return `<div class="mw-section">
-    <h2 class="mw-h">Backboard</h2>
-    <p class="mw-lead">A feature panel behind the TV that frames it, hides the cables and can glow with LED light.</p>
-    ${segmented('backboard.on', [[true, 'Add a backboard'], [false, 'No backboard']])}
-  </div>
+  const hasTv = Boolean(L.tv);
+  return `<div class="mw-section">${onOff}</div>
   <div class="mw-section">
     <h3 class="mw-h3">Finish</h3>
-    ${finishPicker('backboard.finish', BACKBOARD_FINISHES, B.finish, 'backboard.paint', B.paint)}
+    ${finishPicker('backboard.finish', BACKBOARD_FINISHES, B.finish, B.paint)}
     ${B.finish === 'paint' ? paintPicker('backboard.paint', B.paint) : ''}
   </div>
   <div class="mw-section">
-    <h3 class="mw-h3">Size and position</h3>
-    <label class="mw-check"><input type="checkbox" data-bool="backboard.auto"${B.auto ? ' checked' : ''}><span>Size it around the TV for me</span></label>
-    ${B.auto ? `<p class="mw-hint">Currently <strong>${Math.round(L.backboard.w)} × ${Math.round(L.backboard.h)} mm</strong>, centred on the TV. Untick to set your own size.</p>` : `
-    <div class="mw-grid2">${field({ path: 'backboard.w', label: 'Width', min: 300, max: W })}${field({ path: 'backboard.h', label: 'Height', min: 300, max: H })}</div>
-    ${slider({ path: 'backboard.centreY', label: 'Height to centre', min: 300, max: H - 150 })}
-    ${slider({ path: 'backboard.offsetX', label: 'Left or right of centre', min: -Math.round(W / 2), max: Math.round(W / 2), extra: B.offsetX ? '<button type="button" class="mw-link mw-link--small" data-action="centre-bb">Centre it</button>' : '<span class="mw-tag">Centred</span>' })}`}
-    <div class="mw-field"><span class="mw-label" id="l-bb-t">Depth from the wall</span>
-      <div class="mw-chips" role="radiogroup" aria-labelledby="l-bb-t">${[18, 25, 36, 50, 75, 100].map((t) => `<button type="button" role="radio" aria-checked="${B.t === t}" class="mw-chip${B.t === t ? ' is-on' : ''}" data-set="backboard.t" data-value="${t}">${t} mm</button>`).join('')}</div>
-      <p class="mw-hint">Deeper boards float further off the wall and hide more cabling.</p></div>
-    ${segmented('backboard.corners', [['square', 'Square corners'], ['rounded', 'Rounded corners']], 'Corners')}
-    ${B.corners === 'rounded' ? slider({ path: 'backboard.radius', label: 'Corner radius', min: 10, max: 300 }) : ''}
+    <h3 class="mw-h3">Size</h3>
+    ${cards('backboard.auto', [[true, hasTv ? 'Fit around the TV' : 'Standard size', ILL.bbAuto, 'We size it for you'], [false, 'My own size', ILL.bbCustom]], '', 'mw-cards--2')}
+    ${B.auto ? `<p class="mw-hint">${Math.round(L.backboard.w)} × ${Math.round(L.backboard.h)} mm${hasTv ? ', centred on the TV' : ''}.</p>` : `
+    ${dim({ path: 'backboard.w', label: 'Width', min: 600, max: W })}
+    ${dim({ path: 'backboard.h', label: 'Height', min: 400, max: H - 200 })}
+    ${dim({ path: 'backboard.centreY', label: 'Height to the middle', min: 400, max: H - 200 })}
+    ${dim({ path: 'backboard.offsetX', label: 'Left or right', min: -Math.round(W / 2), max: Math.round(W / 2), extra: B.offsetX ? '<button type="button" class="mw-pill-btn" data-action="centre-bb">Centre</button>' : '<span class="mw-tag">Centred</span>' })}`}
   </div>
   <div class="mw-section">
-    <h3 class="mw-h3">Lighting</h3>
-    <label class="mw-check"><input type="checkbox" data-bool="backboard.led"${B.led ? ' checked' : ''}><span>Warm LED glow behind the backboard</span></label>
-    <p class="mw-hint">Switch the preview to <strong>Evening</strong> to see it glow.</p>
+    <h3 class="mw-h3">Shape</h3>
+    ${cards('backboard.corners', [['square', 'Square corners', ILL.square], ['rounded', 'Rounded corners', ILL.rounded]], '', 'mw-cards--2')}
+    ${B.corners === 'rounded' ? dim({ path: 'backboard.radius', label: 'Corner roundness', min: 10, max: 300 }) : ''}
+    ${chips('backboard.t', [18, 25, 36, 50, 75, 100], (t) => `${t} mm`, 'How far it stands off the wall')}
+  </div>
+  <div class="mw-section">
+    ${toggle('backboard.led', 'Warm LED glow around the edge')}
+    <p class="mw-hint">Tap the moon under the preview to see it in the evening.</p>
     ${notesFor('backboard')}
   </div>`;
 }
 
 function panelsPanel() {
   const W = design.room.width, H = design.room.height;
-  const cards = design.panels.map((sec, i) => {
+  const placeArt = PLACEMENTS.map(([k, t]) => [k, t, ILL[k]]);
+  const sections = design.panels.map((sec, i) => {
     const base = `panels.${i}`;
     const fins = finishesFor(sec.profile).map((f) => f.id);
-    const full = sec.x === 0 && sec.w >= W;
     return `<li class="mw-item mw-sec" data-section="${esc(sec.id)}">
-      <div class="mw-item__head"><strong>${design.panels.length > 1 ? `Section ${i + 1}` : 'Panelling'}</strong>
+      <div class="mw-item__head"><strong>${design.panels.length > 1 ? `Section ${i + 1}` : 'Your panelling'}</strong>
         <button type="button" class="mw-icon-btn" data-remove-panel="${i}" aria-label="Remove section ${i + 1}">${icon('trash', 17)}</button></div>
-      <span class="mw-label">Panel type</span>
+      <span class="mw-label">Style</span>
       ${profilePicker(`${base}.profile`, sec)}
-      ${fins.length > 1 || fins[0] !== 'paint' ? `<span class="mw-label">Finish</span>${finishPicker(`${base}.finish`, fins, sec.finish, `${base}.paint`, sec.paint)}` : ''}
+      ${fins[0] !== 'paint' ? `<span class="mw-label">Finish</span>${finishPicker(`${base}.finish`, fins, sec.finish, sec.paint)}` : ''}
       ${sec.finish === 'paint' ? paintPicker(`${base}.paint`, sec.paint) : ''}
       <span class="mw-label">Where</span>
-      <div class="mw-chips">${PLACEMENTS.filter(([k]) => k !== 'both').map(([k, t]) => `<button type="button" class="mw-chip mw-chip--sm" data-place="${i}:${k}">${t}</button>`).join('')}</div>
-      <div class="mw-grid2">${field({ path: `${base}.x`, label: 'From left corner', min: 0, max: W - 100 })}${field({ path: `${base}.w`, label: full ? 'Width (full wall)' : 'Width', min: 100, max: W })}</div>
-      <label class="mw-check"><input type="checkbox" data-bool="${base}.fullHeight"${sec.fullHeight ? ' checked' : ''}><span>Floor to ceiling</span></label>
-      ${sec.fullHeight ? '' : `<div class="mw-grid2">${field({ path: `${base}.y`, label: 'From floor', min: 0, max: H - 100 })}${field({ path: `${base}.h`, label: 'Height', min: 100, max: H })}</div>`}
+      <div class="mw-cards mw-cards--3 mw-cards--small">${placeArt.filter(([k]) => k !== 'both').map(([k, t, art]) => `<button type="button" class="mw-card" data-place="${i}:${k}">${art}<span class="mw-card__label">${t}</span></button>`).join('')}</div>
+      ${more(`sec-${sec.id}`, 'Fine-tune the size and position', `
+        ${dim({ path: `${base}.w`, label: 'Width', min: 100, max: W })}
+        ${dim({ path: `${base}.x`, label: 'From the left corner', min: 0, max: Math.max(0, W - sec.w) })}
+        ${toggle(`${base}.fullHeight`, 'Floor to ceiling')}
+        ${sec.fullHeight ? '' : `${dim({ path: `${base}.h`, label: 'Height', min: 100, max: H })}${dim({ path: `${base}.y`, label: 'Up from the floor', min: 0, max: Math.max(0, H - sec.h) })}`}`)}
     </li>`;
   }).join('');
   return `<div class="mw-section">
-    <h2 class="mw-h">Wall panels</h2>
-    <p class="mw-lead">Add texture across the whole wall or just parts of it. You can mix different panels and finishes.</p>
-    ${cards ? `<ul class="mw-items" role="list">${cards}</ul>` : '<p class="mw-coming">No panelling yet. The wall is plain painted plaster.</p>'}
+    ${sections ? `<ul class="mw-items" role="list">${sections}</ul>` : '<p class="mw-hint">No panelling at the moment: the wall is plain plaster. Pick where you’d like some below.</p>'}
   </div>
   <div class="mw-section">
     <h3 class="mw-h3">${design.panels.length ? 'Add another section' : 'Add panelling'}</h3>
-    <div class="mw-add">${PLACEMENTS.map(([k, t]) => `<button type="button" class="mw-chip" data-addpanel="${k}">${icon('plus', 15)}${t}</button>`).join('')}</div>
+    ${actionCards('data-addpanel', placeArt, 'mw-cards--3')}
     ${notesFor('panels')}
   </div>`;
 }
@@ -384,63 +414,74 @@ function panelsPanel() {
 function reviewPanel() {
   const d = normalise(design);
   return `<div class="mw-section">
-    <h2 class="mw-h">Your design so far</h2>
     <dl class="mw-summary">${summary(d).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    ${notesFor(null) || `<p class="mw-ok">${icon('check', 16)}<span>No problems spotted.</span></p>`}
+    ${notesFor(null) || `<p class="mw-ok">${icon('check', 16)}<span>Everything fits. Nice work.</span></p>`}
   </div>
   <div class="mw-section">
     <h3 class="mw-h3">Send your design</h3>
-    <p class="mw-coming">You\u2019ll be able to download your design and send it to us for a free, no-obligation quote here.</p>
+    <p class="mw-coming">Soon you’ll be able to download your design and send it to us for a free, no-obligation quote here.</p>
   </div>
   <div class="mw-section">
     <div class="mw-reset" id="mw-reset">
-      <button type="button" class="mw-link" data-action="ask-reset">Start again with a blank design</button>
+      <button type="button" class="mw-link" data-action="ask-reset">Start again with a fresh design</button>
     </div>
   </div>`;
 }
 
 function soonPanel(tab) {
   return `<div class="mw-section">
-    <h2 class="mw-h">${esc(tab.label)}</h2>
     <p class="mw-lead">${esc(tab.lead)}</p>
     <ul class="mw-next-up" role="list">${tab.items.map((t) => `<li>${icon('check', 16)}<span>${esc(t)}</span></li>`).join('')}</ul>
-    <p class="mw-coming">These options are being added to the Design Studio next.</p>
+    <p class="mw-coming">Coming soon to the Design Studio. Tap Continue to carry on.</p>
   </div>`;
 }
 
+// ------------------------------------------------------------------ rendering
 function renderTabs() {
   const warn = new Set(checks(normalise(design)).filter((c) => c.level === 'warn').map((c) => c.part));
   const nav = $('#mw-tabs');
   nav.innerHTML = TABS.map((t, i) => {
     const on = t.id === ui.tab;
     const done = !on && ui.visited.has(t.id) && !t.soon;
-    const mark = warn.has(t.id) ? '<span class="mw-step__dot" title="Something to check"></span>' : done ? `<span class="mw-step__mark">${icon('check', 16)}</span>` : '';
-    return `<button type="button" role="tab" id="tab-${t.id}" aria-selected="${on}" aria-controls="mw-body" class="mw-step${on ? ' is-on' : ''}${done ? ' is-done' : ''}" data-tab="${t.id}">
+    const mark = warn.has(t.id) ? '<span class="mw-step__dot" title="Something to check"></span>' : done ? `<span class="mw-step__mark">${icon('check', 16)}</span>` : t.soon ? '<span class="mw-step__soon">Soon</span>' : '';
+    return `<button type="button" role="tab" id="tab-${t.id}" aria-selected="${on}" aria-controls="mw-body" class="mw-step${on ? ' is-on' : ''}${done ? ' is-done' : ''}${t.soon ? ' is-soon' : ''}" data-tab="${t.id}">
       <span class="mw-step__n">${i + 1}</span><span class="mw-step__label">${esc(t.label)}</span>${mark}
     </button>`;
   }).join('');
   const active = $(`#tab-${ui.tab}`);
-  if (active && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2;
+  if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2, behavior: 'smooth' });
 }
+
+const RESETTABLE = ['room', 'tv', 'backboard', 'panels'];
 
 function renderPanel() {
   const tab = TABS.find((t) => t.id === ui.tab) || TABS[0];
+  const idx = TABS.indexOf(tab);
   const body = $('#mw-body');
-  const restore = ui.restored ? `<div class="mw-restored" role="status">${icon('check', 16)}<span>We’ve brought back your last design.</span><button type="button" class="mw-link mw-link--small" data-action="ask-reset">Start again</button><button type="button" class="mw-icon-btn" data-action="dismiss-restored" aria-label="Dismiss">${icon('close', 16)}</button></div>` : '';
-  body.innerHTML = restore + (tab.soon ? soonPanel(tab) : tab.id === 'room' ? roomPanel() : tab.id === 'tv' ? tvPanel() : tab.id === 'backboard' ? backboardPanel() : tab.id === 'panels' ? panelsPanel() : reviewPanel());
+  const restore = ui.restored ? `<div class="mw-restored" role="status">${icon('check', 16)}<span>Welcome back. We’ve kept your design.</span><button type="button" class="mw-icon-btn" data-action="dismiss-restored" aria-label="Dismiss">${icon('close', 16)}</button></div>` : '';
+  const head = `<div class="mw-head">
+    <p class="mw-stepof">Step ${idx + 1} of ${TABS.length}</p>
+    <div class="mw-head__row"><h2 class="mw-h">${esc(tab.title || tab.label)}</h2>${RESETTABLE.includes(tab.id) ? `<button type="button" class="mw-pill-btn mw-pill-btn--quiet" data-action="reset-section">${icon('reset', 14)}Reset</button>` : ''}</div>
+    ${tab.soon ? '' : `<p class="mw-lead">${esc(tab.lead)}</p>`}
+  </div>`;
+  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, panels: panelsPanel, review: reviewPanel }[tab.id]();
+  body.innerHTML = restore + head + content;
   fillSwatches();
   body.setAttribute('aria-labelledby', `tab-${tab.id}`);
-  const idx = OPEN_TABS.findIndex((t) => t.id === tab.id);
-  const next = OPEN_TABS[idx + 1];
-  const prev = OPEN_TABS[idx - 1];
-  $('#mw-foot').innerHTML = `${prev ? `<button type="button" class="btn btn--outline mw-prev" data-tab="${prev.id}">Back</button>` : '<span></span>'}
-    ${next ? `<button type="button" class="btn btn--primary mw-next" data-tab="${next.id}">Next: ${esc(next.label)}${icon('arrow', 18)}</button>` : ''}`;
+  const after = TABS.slice(idx + 1).find((t) => !t.soon);
+  const before = [...TABS.slice(0, idx)].reverse().find((t) => !t.soon);
+  const pct = Math.round(((idx + 1) / TABS.length) * 100);
+  $('#mw-foot').innerHTML = `<div class="mw-progress" role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="${TABS.length}" aria-valuenow="${idx + 1}"><span style="width:${pct}%"></span></div>
+    <div class="mw-foot__btns">
+    ${before ? `<button type="button" class="btn btn--outline mw-prev" data-tab="${before.id}">${icon('back', 18)}<span>Back</span></button>` : '<span></span>'}
+    ${after ? `<button type="button" class="btn btn--primary mw-next" data-tab="${after.id}"><span>${after.id === 'review' ? 'Review my design' : 'Continue'}</span>${icon('arrow', 18)}</button>` : ''}
+    </div>`;
   renderTabs();
 }
 
 function syncInputs() {
   for (const el of $$('[data-path]')) {
-    if (el === document.activeElement) continue;
+    if (el === document.activeElement && el.type !== 'range') continue;
     const v = getPath(design, el.dataset.path);
     if (v != null && String(el.value) !== String(v)) el.value = v;
   }
@@ -464,44 +505,83 @@ function refreshChrome() {
 
 function refresh({ panel = false } = {}) {
   if (view) view.setDesign(normalise(design));
-  if (panel) renderPanel();
+  if (panel) renderPanelKeepScroll();
   else syncInputs();
   refreshChrome();
+}
+
+const isPhone = () => window.matchMedia('(max-width: 960px)').matches;
+
+/** On phones, bring the top of the step into view just under the pinned preview. */
+function revealStep() {
+  if (!isPhone()) { $('#mw-body').scrollTop = 0; return; }
+  const nav = $('#mw-tabs');
+  const stuckBottom = parseFloat(getComputedStyle(nav).top) + nav.offsetHeight;
+  const top = $('#mw-body').getBoundingClientRect().top + window.scrollY - stuckBottom - 4;
+  if (Math.abs(window.scrollY - top) > 4) window.scrollTo({ top, behavior: 'smooth' });
 }
 
 function goTab(id) {
   const tab = TABS.find((t) => t.id === id);
   if (!tab) return;
+  const y = window.scrollY;
   ui.tab = id;
   ui.visited.add(id);
   save();
   renderPanel();
   refreshChrome();
-  $('#mw-body').scrollTop = 0;
+  if (isPhone()) revealStep();
+  else { $('#mw-body').scrollTop = 0; if (window.scrollY !== y) window.scrollTo(0, y); }
+}
+
+let toastTimer = null;
+function toast(msg, withUndo = false) {
+  const t = $('#mw-toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${withUndo ? '<button type="button" class="mw-link mw-link--small" data-action="toast-undo">Undo</button>' : ''}`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+function resetSection(id) {
+  const fresh = defaultDesign();
+  if (id === 'room') {
+    const prev = design.room.width;
+    design.room = { ...fresh.room, items: [] };
+    rescaleWidth(prev, design.room.width);
+  } else if (id === 'tv') design.tv = fresh.tv;
+  else if (id === 'backboard') design.backboard = fresh.backboard;
+  else if (id === 'panels') design.panels = [{ ...fresh.panels[0], w: design.room.width, h: design.room.height }];
+  commit();
+  renderPanelKeepScroll();
+  toast(`${TABS.find((t) => t.id === id).label} reset to our suggestion.`, true);
 }
 
 // ------------------------------------------------------------------ panel events
 const panel = $('#mw-panel');
 
+function liveSet(el) {
+  const path = el.dataset.path;
+  const v = Number(el.value);
+  if (path === 'room.width') rescaleWidth(design.room.width, v);
+  setPath(design, path, v);
+  if (path === 'tv.size') design.tv.custom = false;
+  if (path === 'room.width' || path === 'room.height') design.room.approx = false;
+}
+
 panel.addEventListener('input', (e) => {
   const el = e.target;
   if (!el.dataset.path || el.tagName === 'SELECT') return;
   if (el.value === '' || !Number.isFinite(Number(el.value))) return;
-  setPath(design, el.dataset.path, Number(el.value));
-  if (el.dataset.path === 'tv.size') design.tv.custom = false;
+  liveSet(el);
   // keep the twin control (slider/number) in step, then redraw without saving a history step yet
   for (const twin of $$(`[data-path="${el.dataset.path}"]`)) if (twin !== el) twin.value = el.value;
   if (view) view.setDesign(normalise(design));
-  refreshChrome();
 });
 
 panel.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.bool) {
-    if (el.dataset.bool === 'backboard.auto' && !el.checked) {
-      const b = layout(normalise(design)).backboard;
-      if (b) Object.assign(design.backboard, { w: Math.round(b.w), h: Math.round(b.h), centreY: Math.round(b.y + b.h / 2), offsetX: Math.round(b.x + b.w / 2 - design.room.width / 2) });
-    }
     setPath(design, el.dataset.bool, el.checked);
     if (el.dataset.bool === 'tv.custom' && el.checked) {
       const s = tvSize({ ...design.tv, custom: false });
@@ -509,28 +589,22 @@ panel.addEventListener('change', (e) => {
       design.tv.h = s.h;
     }
     commit();
-    renderPanel();
+    renderPanelKeepScroll();
     return;
   }
   if (!el.dataset.path) return;
-  if (el.tagName === 'SELECT') setPath(design, el.dataset.path, el.value);
-  else if (el.value === '' || !Number.isFinite(Number(el.value))) { syncInputs(); return; }
-  else setPath(design, el.dataset.path, Number(el.value));
-  if (el.dataset.path === 'room.width') {
-    const prev = JSON.parse(committed).room.width;
-    for (const sec of design.panels) if (sec.x === 0 && sec.w >= prev) sec.w = design.room.width;
-  }
-  const structural = ['room.width', 'room.height', 'tv.size', 'backboard.w', 'backboard.h'].includes(el.dataset.path) || el.dataset.path.startsWith('room.items') || el.dataset.path.startsWith('panels.');
+  if (el.value === '' || !Number.isFinite(Number(el.value))) { syncInputs(); return; }
+  liveSet(el);
   commit();
-  const notes = el.type === 'range' || structural;
-  if (notes) {
-    const y = window.scrollY;
-    const focusId = document.activeElement && document.activeElement.id;
-    renderPanel();
-    window.scrollTo(0, y);
-    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
-  }
+  // redraw the step so limits, notes and hints follow the new value
+  renderPanelKeepScroll(el.id);
 });
+
+panel.addEventListener('toggle', (e) => {
+  const d = e.target.closest && e.target.closest('details[data-more]');
+  if (!d) return;
+  if (d.open) ui.open.add(d.dataset.more); else ui.open.delete(d.dataset.more);
+}, true);
 
 $('#mw-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
@@ -540,24 +614,14 @@ $('#mw-tabs').addEventListener('click', (e) => {
 panel.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.tab) {
-    goTab(b.dataset.tab);
-    if (window.innerWidth <= 960) window.scrollTo({ top: $('#mw-body').getBoundingClientRect().top + window.scrollY - (window.innerHeight * 0.55), behavior: 'smooth' });
-    return;
-  }
-  if (b.dataset.step) {
-    const input = document.getElementById(b.dataset.for);
-    const step = Number(b.dataset.step);
-    const v = Number(input.value || 0) + step;
-    setPath(design, input.dataset.path, v);
-    if (input.dataset.path === 'tv.size') design.tv.custom = false;
-    commit();
-    if (input.dataset.path === 'tv.size' || input.dataset.path.startsWith('room.')) renderPanelKeepScroll();
-    return;
-  }
+  if (b.dataset.tab) { goTab(b.dataset.tab); return; }
   if (b.dataset.set) {
     let v = b.dataset.value;
     if (v === 'true') v = true; else if (v === 'false') v = false; else if (/^-?\d+$/.test(v)) v = Number(v);
+    if (b.dataset.set === 'backboard.auto' && v === false && design.backboard.auto) {
+      const bb = layout(normalise(design)).backboard;
+      if (bb) Object.assign(design.backboard, { w: Math.round(bb.w), h: Math.round(bb.h), centreY: Math.round(bb.y + bb.h / 2), offsetX: Math.round(bb.x + bb.w / 2 - design.room.width / 2) });
+    }
     setPath(design, b.dataset.set, v);
     commit();
     renderPanelKeepScroll();
@@ -574,8 +638,8 @@ panel.addEventListener('click', (e) => {
     const t = ITEM_TYPES[b.dataset.add];
     const W = design.room.width;
     const id = `${b.dataset.add}-${Date.now().toString(36)}`;
-    const x = b.dataset.add === 'door' ? 150 : Math.round((W - t.w) / 2 / 10) * 10;
-    design.room.items.push({ id, type: b.dataset.add, w: t.w, h: t.h, x: b.dataset.add === 'socket' ? Math.round(W * 0.75) : x, y: t.y });
+    const x = b.dataset.add === 'door' ? 150 : b.dataset.add === 'socket' ? Math.round(W * 0.75 / 10) * 10 : Math.round((W - t.w) / 2 / 10) * 10;
+    design.room.items.push({ id, type: b.dataset.add, w: t.w, h: t.h, x, y: t.y });
     commit();
     renderPanelKeepScroll();
     return;
@@ -595,6 +659,7 @@ panel.addEventListener('click', (e) => {
     design.panels.splice(Number(b.dataset.removePanel), 1);
     commit();
     renderPanelKeepScroll();
+    toast('Section removed.', true);
     return;
   }
   if (b.dataset.place) {
@@ -609,11 +674,14 @@ panel.addEventListener('click', (e) => {
     design.room.items.splice(Number(b.dataset.remove), 1);
     commit();
     renderPanelKeepScroll();
+    toast('Removed.', true);
     return;
   }
   const a = b.dataset.action;
   if (a === 'typical') {
+    const prev = design.room.width;
     Object.assign(design.room, TYPICAL_ROOM, { approx: true });
+    rescaleWidth(prev, design.room.width);
     commit();
     renderPanelKeepScroll();
   } else if (a === 'centre-bb') {
@@ -624,18 +692,19 @@ panel.addEventListener('click', (e) => {
     design.tv.offsetX = 0;
     commit();
     renderPanelKeepScroll();
+  } else if (a === 'reset-section') {
+    resetSection(ui.tab);
+  } else if (a === 'toast-undo') {
+    undo();
+    $('#mw-toast').hidden = true;
   } else if (a === 'dismiss-restored') {
     ui.restored = false;
     renderPanelKeepScroll();
   } else if (a === 'ask-reset') {
-    const box = $('#mw-reset') || $('.mw-restored');
     const target = $('#mw-reset');
     if (target) {
-      target.innerHTML = `<p class="mw-confirm">Clear this design and start again? This can’t be undone.</p>
+      target.innerHTML = `<p class="mw-confirm">Clear your whole design and start again?</p>
         <div class="mw-confirm__btns"><button type="button" class="btn btn--outline" data-action="cancel-reset">Keep my design</button><button type="button" class="btn btn--primary" data-action="do-reset">Start again</button></div>`;
-    } else if (box) {
-      goTab('review');
-      $('#mw-reset')?.querySelector('button')?.click();
     }
   } else if (a === 'cancel-reset') {
     renderPanelKeepScroll();
@@ -644,17 +713,23 @@ panel.addEventListener('click', (e) => {
     design = defaultDesign();
     ui.restored = false;
     ui.selected = null;
+    ui.open.clear();
     commit();
     goTab('room');
+    toast('Fresh start. Tap Undo to bring your old design back.', true);
   }
 });
 
-function renderPanelKeepScroll() {
+/** Redraw the current step without the page or the panel jumping. */
+function renderPanelKeepScroll(focusId) {
   const y = window.scrollY;
-  const bodyScroll = $('#mw-body').scrollTop;
+  const body = $('#mw-body');
+  const bodyScroll = body.scrollTop;
+  const active = focusId || (document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : '');
   renderPanel();
-  window.scrollTo(0, y);
-  $('#mw-body').scrollTop = bodyScroll;
+  body.scrollTop = bodyScroll;
+  if (window.scrollY !== y) window.scrollTo(0, y);
+  if (active) document.getElementById(active)?.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ preview controls
