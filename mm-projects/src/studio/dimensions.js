@@ -18,7 +18,7 @@ function dim(a, b, label) {
   return `<g class="dim"><path class="dim__shadow" d="${path}"/><path class="dim__line" d="${path}"/>${showLabel ? pill((a.x + b.x) / 2, (a.y + b.y) / 2, label) : ''}</g>`;
 }
 
-export function dimensionsSvg(view, d, { measure = true, selected = null } = {}) {
+export function dimensionsSvg(view, d, { measure = true, selected = null, guides = [] } = {}) {
   const W = d.room.width, H = d.room.height;
   const P = (x, y, z = 0) => view.project(x, y, z);
   const approx = d.room.approx ? '≈ ' : '';
@@ -60,19 +60,46 @@ export function dimensionsSvg(view, d, { measure = true, selected = null } = {})
   }
 
   if (selected) {
-    let rect = null, z = 0;
-    if (selected === 'tv' && parts.tv) { rect = parts.tv; z = d.tv.mount === 'recessed' ? 10 : 75; }
-    if (selected === 'soundbar' && parts.soundbar) { rect = parts.soundbar; z = 125; }
-    if (selected.startsWith('item:')) { rect = d.room.items.find((it) => `item:${it.id}` === selected); z = 40; }
-    if (selected === 'backboard') rect = parts.backboard;
-    if (selected === 'cabinets') rect = parts.cabinet;
-    if (selected.startsWith('shelf:')) rect = parts.shelving.find((u) => `shelf:${u.id}` === selected);
-    if (selected.startsWith('panel:')) rect = parts.panels.find((s) => `panel:${s.id}` === selected);
+    const rect = partRect(d, parts, selected);
     if (rect) {
-      const a = P(rect.x - 25, rect.y + rect.h + 25, z);
-      const b = P(rect.x + rect.w + 25, rect.y - 25, z);
-      out += `<rect class="sel" x="${r1(a.x)}" y="${r1(a.y)}" width="${r1(b.x - a.x)}" height="${r1(b.y - a.y)}" rx="6"/>`;
+      const a = P(rect.x, rect.y + rect.h), b = P(rect.x + rect.w, rect.y);
+      const pad = 4;
+      out += `<rect class="sel" x="${r1(a.x - pad)}" y="${r1(a.y - pad)}" width="${r1(b.x - a.x + 2 * pad)}" height="${r1(b.y - a.y + 2 * pad)}" rx="4"/>`;
+      for (const h of HANDLES[handleKind(selected)] || []) {
+        const c = handlePoint(a, b, h);
+        out += `<g class="sel-handle"><circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="9"/><circle cx="${r1(c.x)}" cy="${r1(c.y)}" r="3.5"/></g>`;
+      }
     }
   }
+  for (const g of guides) {
+    if (g.x != null) { const a = P(g.x, -2000), b = P(g.x, H + 2000); out += `<path class="guide" d="M${r1(a.x)} ${r1(a.y)}V${r1(b.y)}"/>`; }
+    if (g.y != null) { const a = P(-5000, g.y), b = P(W + 5000, g.y); out += `<path class="guide" d="M${r1(a.x)} ${r1(a.y)}H${r1(b.x)}"/>`; }
+  }
   return out;
+}
+
+/** Which resize handles each kind of part has: l/r = width, t/b = height. */
+export const HANDLES = { backboard: ['l', 'r', 't', 'b'], item: ['l', 'r', 't', 'b'], door: ['l', 'r'], cabinets: ['l', 'r'], shelf: ['l', 'r'], panel: ['l', 'r'], fireplace: ['l', 'r'] };
+
+export function handleKind(id) {
+  if (id.startsWith('item:door')) return 'door';
+  return id.split(':')[0];
+}
+
+/** Screen position of a handle, given the part's top-left (a) and bottom-right (b) in pixels. */
+export function handlePoint(a, b, h) {
+  return { x: h === 'l' ? a.x : h === 'r' ? b.x : (a.x + b.x) / 2, y: h === 't' ? a.y : h === 'b' ? b.y : (a.y + b.y) / 2 };
+}
+
+/** A part's rectangle on the wall (mm from the left corner and the floor). */
+export function partRect(d, parts, id) {
+  if (!id) return null;
+  if (id === 'tv' || id === 'soundbar') return parts[id] || null;
+  if (id === 'backboard') return parts.backboard || null;
+  if (id === 'cabinets') return parts.cabinet ? { ...parts.cabinet, h: parts.cabinet.h + (parts.worktop ? parts.worktop.h : 0) } : null;
+  if (id === 'fireplace') return parts.fireplace || null;
+  if (id.startsWith('item:')) return d.room.items.find((it) => `item:${it.id}` === id) || null;
+  if (id.startsWith('shelf:')) return parts.shelving.find((u) => `shelf:${u.id}` === id) || null;
+  if (id.startsWith('panel:')) return parts.panels.find((s) => `panel:${s.id}` === id) || null;
+  return null;
 }

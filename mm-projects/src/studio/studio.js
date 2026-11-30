@@ -1,8 +1,8 @@
 // Media Wall Studio: the page controller (steps, options, preview controls, saving).
-import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS } from './model.js';
+import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS, TEMPLATES, applyTemplate, FIRE_TYPES, FIRE_WIDTHS } from './model.js';
 import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch } from './materials.js';
-import { WallView, webglAvailable } from './scene.js';
-import { dimensionsSvg } from './dimensions.js';
+import { WallView, webglAvailable, renderThumbnail } from './scene.js';
+import { dimensionsSvg, partRect, HANDLES, handleKind, handlePoint } from './dimensions.js';
 
 const STORE = 'mm-media-wall:v1';
 const root = document.getElementById('mw');
@@ -76,6 +76,11 @@ const ILL = {
   open: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><rect class="mw-ill__tv" x="24" y="6" width="16" height="6"/><rect class="mw-ill__tv" x="24" y="14" width="16" height="6"/><rect class="mw-ill__tv" x="24" y="22" width="16" height="6"/>`),
   glass: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><rect class="mw-ill__line" x="24" y="6" width="16" height="27"/><path class="mw-ill__line" d="M24 14h16M24 22h16"/>`),
   enclosed: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><path class="mw-ill__line" d="M32 4v31"/>`),
+  fireOn: ill(`${TVR(22, 6, 20, 11)}<rect class="mw-ill__tv" x="18" y="22" width="28" height="8" rx="1"/><path d="M22 29c1-3 2-4 3-6 1 2 2 3 3 6M30 29c1-3 2-4 3-6 1 2 2 3 3 6M38 29c1-3 2-4 2-5 1 2 2 3 2 5" fill="#ff9a45"/>`),
+  fireOff: ill(TVR(22, 10)),
+  fireLinear: ill(`<rect class="mw-ill__tv" x="16" y="18" width="32" height="9" rx="1"/><path d="M21 26c1-3 2-4 3-6 1 2 2 3 3 6M30 26c1-3 2-4 3-6 1 2 2 3 3 6" fill="#ff9a45"/>`),
+  fireRecessed: ill(`<rect class="mw-ill__fill" x="12" y="14" width="40" height="17"/><rect class="mw-ill__tv" x="16" y="18" width="32" height="9"/><path d="M21 26c1-3 2-4 3-6 1 2 2 3 3 6M30 26c1-3 2-4 3-6 1 2 2 3 3 6" fill="#ff9a45"/>`),
+  fireCab: ill(`<rect class="mw-ill__fill" x="6" y="18" width="52" height="13"/><rect class="mw-ill__tv" x="20" y="20" width="24" height="8"/><path d="M24 27c1-3 2-4 3-5 1 1 2 3 3 5M33 27c1-3 2-4 3-5 1 1 2 3 3 5" fill="#ff9a45"/>`),
   floating: ill(`<rect class="mw-ill__fill" x="18" y="10" width="28" height="2.5"/><rect class="mw-ill__fill" x="18" y="19" width="28" height="2.5"/><rect class="mw-ill__fill" x="18" y="28" width="28" height="2.5"/>`),
 };
 
@@ -87,14 +92,14 @@ const TABS = [
   { id: 'panels', label: 'Wall Panels', title: 'Wall panels', lead: 'Add texture across the whole wall or just parts of it. Mix finishes if you like.' },
   { id: 'shelving', label: 'Shelving', title: 'Shelving', lead: 'Tall shelves or display units beside the TV. Great for books, plants and lighting.' },
   { id: 'lighting', label: 'Lighting', title: 'Lighting', lead: 'Lighting is what makes a media wall glow. The preview switches to evening so you can see it.' },
-  { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
+  { id: 'fireplace', label: 'Fireplace', title: 'Fireplace', lead: 'An electric fire adds a cosy focal point. Totally optional.' },
   { id: 'finishes', label: 'Room Finishes', title: 'Room finishes', lead: 'Match the walls and floor to your room, so you can picture it at home.' },
   { id: 'review', label: 'Review & Enquiry', title: 'Your design', lead: 'Check everything looks right. You can go back and change anything.' },
 ];
 
 // ------------------------------------------------------------------ state
 let design = defaultDesign();
-const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false, open: new Set() };
+const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false, open: new Set(), guides: [] };
 const history = { past: [], future: [] };
 let committed = JSON.stringify(design);
 
@@ -198,7 +203,8 @@ const overlay = $('#mw-overlay');
 function drawOverlay() {
   if (!view) return;
   overlay.setAttribute('viewBox', `0 0 ${view.cw} ${view.ch}`);
-  overlay.innerHTML = dimensionsSvg(view, normalise(design), { measure: ui.measure, selected: ui.selected });
+  overlay.innerHTML = dimensionsSvg(view, normalise(design), { measure: ui.measure, selected: ui.selected, guides: ui.guides });
+  stage.classList.toggle('is-editing', Boolean(ui.selected));
 }
 
 function startPreview() {
@@ -307,6 +313,35 @@ const profilePicker = (path, sec) => `<div class="mw-swatches mw-swatches--profi
   }).join('')}
 </div>`;
 
+const thumbs = new Map();
+let thumbBusy = false;
+const thumbKey = (id) => `${id}:${design.room.width}x${design.room.height}:${design.room.wall}:${design.room.floor}:${design.tv.size}`;
+
+async function fillTemplateThumbs() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  try {
+    for (const el of $$('[data-tpl]')) {
+      const key = thumbKey(el.dataset.tpl);
+      if (!thumbs.has(key)) {
+        thumbs.set(key, await renderThumbnail(applyTemplate(normalise(design), el.dataset.tpl), 320, 200));
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      for (const img of $$(`[data-tpl="${el.dataset.tpl}"]`)) img.style.backgroundImage = `url(${thumbs.get(key)})`;
+    }
+  } catch (err) { console.warn(err); }
+  thumbBusy = false;
+  if ($$('[data-tpl]').some((el) => !el.style.backgroundImage)) setTimeout(fillTemplateThumbs, 50);
+}
+
+const templatePicker = () => `<div class="mw-tpls" role="list">
+  ${TEMPLATES.map((t) => {
+    const on = design.template === t.id;
+    const url = thumbs.get(thumbKey(t.id));
+    return `<button type="button" role="listitem" class="mw-tpl${on ? ' is-on' : ''}" data-template="${t.id}"><span class="mw-tpl__img" data-tpl="${t.id}"${url ? ` style="background-image:url(${url})"` : ''}></span><span class="mw-tpl__name">${esc(t.name)}</span><span class="mw-tpl__desc">${esc(t.desc)}</span></button>`;
+  }).join('')}
+</div>`;
+
 function fillSwatches() {
   const todo = $$('[data-sw]').filter((el) => !el.dataset.done && !el.style.background);
   const step = () => {
@@ -339,6 +374,12 @@ function roomPanel() {
     </li>`;
   }).join('');
   return `<div class="mw-section">
+    <h3 class="mw-h3">Start from a design</h3>
+    <p class="mw-lead">Pick a look to start from. You can change every part of it afterwards.</p>
+    ${templatePicker()}
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">Your wall size</h3>
     ${r.approx ? `<p class="mw-approx">${icon('info', 16)}<span>We’ve started with a typical living room wall. Just change the sizes to match yours.</span></p>` : ''}
     ${dim({ path: 'room.width', label: 'Wall width', min: 1500, max: 8000, hint: 'Corner to corner, along the floor.' })}
     ${dim({ path: 'room.height', label: 'Ceiling height', min: 2000, max: 3600, hint: 'Floor to ceiling. Most UK homes are 2300 to 2500 mm.' })}
@@ -588,6 +629,28 @@ function finishesPanel() {
   </div>`;
 }
 
+function fireplacePanel() {
+  const F = design.fireplace;
+  const W = design.room.width, H = design.room.height;
+  const onOff = cards('fireplace.on', [[true, 'Add a fire', ILL.fireOn], [false, 'No fire', ILL.fireOff]], '', 'mw-cards--2');
+  if (!F.on) return `<div class="mw-section">${onOff}</div>`;
+  return `<div class="mw-section">${onOff}</div>
+  <div class="mw-section">
+    ${cards('fireplace.type', [['linear', 'On the wall', ILL.fireLinear], ['recessed', 'Set into the wall', ILL.fireRecessed], ['cabinet', 'In the cabinets', ILL.fireCab]], 'Type', 'mw-cards--3')}
+    ${chips('fireplace.w', FIRE_WIDTHS, (w) => `${w} mm`, 'Width')}
+    ${chips('fireplace.h', [300, 400, 500], (h) => `${h} mm`, 'Height')}
+    ${cards('fireplace.surround', [['black', 'Black trim', ''], ['none', 'Frameless', '']], 'Frame', 'mw-cards--2 mw-cards--text')}
+  </div>
+  ${F.type === 'cabinet' ? '' : `<div class="mw-section">
+    ${cards('fireplace.auto', [[true, 'Below the TV', '', 'We place it for you'], [false, 'My own position', '']], 'Position', 'mw-cards--2 mw-cards--text')}
+    ${F.auto ? '' : `${dim({ path: 'fireplace.y', label: 'Height off the floor', min: 0, max: Math.max(100, H - F.h - 200) })}${dim({ path: 'fireplace.offsetX', label: 'Left or right', min: -Math.round(W / 2), max: Math.round(W / 2), extra: F.offsetX ? '<button type="button" class="mw-pill-btn" data-action="centre-fire">Centre</button>' : '<span class="mw-tag">Centred</span>' })}`}
+    ${toggle('fireplace.hearth', 'Stone-effect hearth')}
+  </div>`}
+  <div class="mw-section">
+    ${notesFor('fireplace')}
+  </div>`;
+}
+
 function reviewPanel() {
   const d = normalise(design);
   return `<div class="mw-section">
@@ -629,7 +692,7 @@ function renderTabs() {
   if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2, behavior: 'smooth' });
 }
 
-const RESETTABLE = ['room', 'tv', 'backboard', 'cabinets', 'panels', 'shelving', 'lighting', 'finishes'];
+const RESETTABLE = ['room', 'tv', 'backboard', 'cabinets', 'panels', 'shelving', 'lighting', 'fireplace', 'finishes'];
 
 function renderPanel() {
   const tab = TABS.find((t) => t.id === ui.tab) || TABS[0];
@@ -641,9 +704,10 @@ function renderPanel() {
     <div class="mw-head__row"><h2 class="mw-h">${esc(tab.title || tab.label)}</h2>${RESETTABLE.includes(tab.id) ? `<button type="button" class="mw-pill-btn mw-pill-btn--quiet" data-action="reset-section">${icon('reset', 14)}Reset</button>` : ''}</div>
     ${tab.soon ? '' : `<p class="mw-lead">${esc(tab.lead)}</p>`}
   </div>`;
-  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, cabinets: cabinetsPanel, panels: panelsPanel, shelving: shelvingPanel, lighting: lightingPanel, finishes: finishesPanel, review: reviewPanel }[tab.id]();
+  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, cabinets: cabinetsPanel, panels: panelsPanel, shelving: shelvingPanel, lighting: lightingPanel, fireplace: fireplacePanel, finishes: finishesPanel, review: reviewPanel }[tab.id]();
   body.innerHTML = restore + head + content;
   fillSwatches();
+  if (tab.id === 'room') fillTemplateThumbs();
   body.setAttribute('aria-labelledby', `tab-${tab.id}`);
   const after = TABS.slice(idx + 1).find((t) => !t.soon);
   const before = [...TABS.slice(0, idx)].reverse().find((t) => !t.soon);
@@ -738,6 +802,7 @@ function resetSection(id) {
   else if (id === 'panels') design.panels = [{ ...fresh.panels[0], w: design.room.width, h: design.room.height }];
   else if (id === 'cabinets') design.cabinets = fresh.cabinets;
   else if (id === 'shelving') design.shelving = [];
+  else if (id === 'fireplace') design.fireplace = fresh.fireplace;
   else if (id === 'lighting') {
     design.lighting = fresh.lighting;
     design.backboard.led = true;
@@ -824,6 +889,10 @@ panel.addEventListener('click', (e) => {
       const c = layout(normalise(design)).cabinet;
       if (c) Object.assign(design.cabinets, { w: Math.round(c.w), offsetX: Math.round(c.x + c.w / 2 - design.room.width / 2) });
     }
+    if (b.dataset.set === 'fireplace.auto' && v === false && design.fireplace.auto) {
+      const f = layout(normalise(design)).fireplace;
+      if (f) Object.assign(design.fireplace, { y: Math.round(f.y), offsetX: Math.round(f.x + f.w / 2 - design.room.width / 2) });
+    }
     if (b.dataset.set === 'cabinets.type' && v === 'floor' && design.cabinets.h < 450) design.cabinets.h = 500;
     if (b.dataset.set === 'cabinets.type' && v === 'floating' && design.cabinets.h > 500) design.cabinets.h = 400;
     setPath(design, b.dataset.set, v);
@@ -857,6 +926,15 @@ panel.addEventListener('click', (e) => {
     }
     commit();
     renderPanelKeepScroll();
+    return;
+  }
+  if (b.dataset.template) {
+    const t = TEMPLATES.find((x) => x.id === b.dataset.template);
+    design = applyTemplate(normalise(design), t.id);
+    ui.selected = null;
+    commit();
+    renderPanelKeepScroll();
+    toast(`${t.name} applied.`, true);
     return;
   }
   if (b.dataset.addshelf) {
@@ -910,6 +988,10 @@ panel.addEventListener('click', (e) => {
     renderPanelKeepScroll();
   } else if (a === 'centre-bb') {
     design.backboard.offsetX = 0;
+    commit();
+    renderPanelKeepScroll();
+  } else if (a === 'centre-fire') {
+    design.fireplace.offsetX = 0;
     commit();
     renderPanelKeepScroll();
   } else if (a === 'centre-cab') {
@@ -989,42 +1071,198 @@ document.addEventListener('keydown', (e) => {
 });
 
 // touch and mouse on the preview: tap to select, pinch or ctrl+scroll to zoom, drag to pan when zoomed
+// Tap a part to select it; drag it to move; drag a round handle to resize.
+// On touch screens a part must be selected first, so swiping over the picture still scrolls the page.
 const pointers = new Map();
 let gesture = null;
+const pxPerMm = () => (view.project(1000, 0).x - view.project(0, 0).x) / 1000;
+const SNAP_PX = 10;
+const round10 = (v) => Math.round(v / 10) * 10;
+
+function handleAt(x, y) {
+  if (!ui.selected) return null;
+  const rect = partRect(normalise(design), layout(normalise(design)), ui.selected);
+  if (!rect) return null;
+  const a = view.project(rect.x, rect.y + rect.h), b = view.project(rect.x + rect.w, rect.y);
+  for (const h of HANDLES[handleKind(ui.selected)] || []) {
+    const c = handlePoint(a, b, h);
+    if (Math.hypot(c.x - x, c.y - y) < 22) return h;
+  }
+  return null;
+}
+
+/** Lines a moving part can snap to: wall edges and centre, the floor, and other parts' edges and centres. */
+function snapLines(self) {
+  const d = normalise(design), L = layout(d);
+  const xs = [0, d.room.width, d.room.width / 2], ys = [0, d.room.height];
+  const ids = ['tv', 'backboard', 'cabinets', 'fireplace', ...L.shelving.map((u) => `shelf:${u.id}`), ...L.panels.map((s) => `panel:${s.id}`)];
+  for (const id of ids) {
+    if (id === self || (self === 'soundbar' && id === 'tv')) continue;
+    const r = partRect(d, L, id);
+    if (!r) continue;
+    xs.push(r.x, r.x + r.w, r.x + r.w / 2);
+    ys.push(r.y, r.y + r.h);
+  }
+  return { xs, ys };
+}
+
+function snap(values, lines, tol) {
+  let best = null;
+  for (const v of values) for (const l of lines) {
+    const dlt = l - v;
+    if (Math.abs(dlt) <= tol && (!best || Math.abs(dlt) < Math.abs(best.d))) best = { d: dlt, at: l };
+  }
+  return best;
+}
+
+/** Starting values for a drag, and whether the part can be dragged at all. */
+function dragStart(part) {
+  const d = normalise(design), L = layout(d);
+  const rect = partRect(d, L, part);
+  if (!rect) return null;
+  if (part === 'backboard' && design.backboard.auto) Object.assign(design.backboard, { auto: false, w: Math.round(rect.w), h: Math.round(rect.h), centreY: Math.round(rect.y + rect.h / 2), offsetX: Math.round(rect.x + rect.w / 2 - d.room.width / 2) });
+  if (part === 'cabinets' && design.cabinets.span !== 'custom') Object.assign(design.cabinets, { span: 'custom', w: Math.round(rect.w), offsetX: Math.round(rect.x + rect.w / 2 - d.room.width / 2) });
+  if (part === 'fireplace' && design.fireplace.auto && design.fireplace.type !== 'cabinet') Object.assign(design.fireplace, { auto: false, y: Math.round(rect.y), offsetX: Math.round(rect.x + rect.w / 2 - d.room.width / 2) });
+  return { rect: { ...rect }, snapshot: JSON.parse(JSON.stringify(design)), lines: snapLines(part) };
+}
+
+/** Apply a drag of (dx, dy) mm to a part. mode: 'move' or a handle l/r/t/b. */
+function dragApply(part, mode, st, dx, dy, tol) {
+  const W = design.room.width;
+  const r0 = st.rect;
+  let { x, y, w, h } = r0;
+  ui.guides = [];
+  if (mode === 'move') {
+    x += dx; y += dy;
+    const sx = snap([x, x + w / 2, x + w], st.lines.xs, tol);
+    if (sx) { x += sx.d; ui.guides.push({ x: sx.at }); }
+    const sy = snap([y, y + h], st.lines.ys, tol);
+    if (sy && part !== 'cabinets') { y += sy.d; ui.guides.push({ y: sy.at }); }
+  } else {
+    if (mode === 'l') { const nx = Math.min(x + dx, x + w - 100); w += x - nx; x = nx; const s1 = snap([x], st.lines.xs, tol); if (s1) { w -= s1.d; x += s1.d; ui.guides.push({ x: s1.at }); } }
+    if (mode === 'r') { w = Math.max(100, w + dx); const s1 = snap([x + w], st.lines.xs, tol); if (s1) { w += s1.d; ui.guides.push({ x: s1.at }); } }
+    if (mode === 't') { h = Math.max(100, h + dy); }
+    if (mode === 'b') { const ny = Math.min(y + dy, y + h - 100); h += y - ny; y = ny; }
+  }
+  x = round10(x); y = round10(y); w = round10(w); h = round10(h);
+  const centreOff = round10(x + w / 2 - W / 2);
+  if (part === 'tv' || part === 'soundbar') {
+    const s0 = st.snapshot.tv;
+    design.tv.offsetX = round10(s0.offsetX + (x - r0.x));
+    design.tv.centreY = round10(s0.centreY + (y - r0.y));
+  } else if (part === 'backboard') {
+    Object.assign(design.backboard, { w, h, offsetX: centreOff, centreY: round10(y + h / 2) });
+  } else if (part === 'cabinets') {
+    Object.assign(design.cabinets, { w: Math.min(w, W), offsetX: centreOff });
+    if (design.cabinets.type === 'floating' && mode === 'move') design.cabinets.lift = Math.max(0, round10(st.snapshot.cabinets.lift + dy));
+  } else if (part === 'fireplace') {
+    if (design.fireplace.type === 'cabinet') design.fireplace.w = w;
+    else Object.assign(design.fireplace, { w, offsetX: centreOff, y: Math.max(0, y), auto: false });
+    if (mode !== 'move') design.fireplace.w = w;
+  } else if (part.startsWith('shelf:')) {
+    const u = design.shelving.find((v) => `shelf:${v.id}` === part);
+    if (u) Object.assign(u, { x: Math.max(0, x), w });
+  } else if (part.startsWith('panel:')) {
+    const sec = design.panels.find((v) => `panel:${v.id}` === part);
+    if (sec) Object.assign(sec, { x: Math.max(0, x), w: Math.min(w, W) });
+  } else if (part.startsWith('item:')) {
+    const it = design.room.items.find((v) => `item:${v.id}` === part);
+    if (it) Object.assign(it, { x: Math.max(0, x), y: it.type === 'door' ? 0 : Math.max(0, y), w, h: it.type === 'door' ? it.h : h });
+  }
+}
+
+const DRAGGABLE = (part) => part && part !== 'lighting';
+
 stage.addEventListener('pointerdown', (e) => {
   if (!view) return;
   stage.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-  if (pointers.size === 1) gesture = { type: 'tap', x: e.offsetX, y: e.offsetY, t: Date.now(), moved: 0 };
+  if (pointers.size === 1) {
+    const handle = handleAt(e.offsetX, e.offsetY);
+    const hit = handle ? ui.selected : view.pick(e.offsetX, e.offsetY);
+    const canDrag = DRAGGABLE(hit) && (e.pointerType !== 'touch' || hit === ui.selected);
+    gesture = { type: 'tap', x: e.offsetX, y: e.offsetY, t: Date.now(), moved: 0, part: hit, handle, canDrag };
+  }
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     gesture = { type: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: view.zoom.z };
   }
 });
 stage.addEventListener('pointermove', (e) => {
-  if (!view || !pointers.has(e.pointerId)) return;
+  if (!view || !pointers.has(e.pointerId)) {
+    if (view && e.pointerType === 'mouse' && !pointers.size) {
+      const h = handleAt(e.offsetX, e.offsetY);
+      stage.style.cursor = h ? (h === 'l' || h === 'r' ? 'ew-resize' : 'ns-resize') : '';
+    }
+    return;
+  }
   const prev = pointers.get(e.pointerId);
   const cur = { x: e.offsetX, y: e.offsetY };
   pointers.set(e.pointerId, cur);
   if (gesture?.type === 'pinch' && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y);
-    view.setZoom(gesture.z * (d / gesture.d), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const dd = Math.hypot(a.x - b.x, a.y - b.y);
+    view.setZoom(gesture.z * (dd / gesture.d), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     refreshChrome();
-  } else if (gesture && pointers.size === 1) {
-    gesture.moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
-    if (view.zoom.z > 1) view.panBy(cur.x - prev.x, cur.y - prev.y);
+    return;
   }
+  if (!gesture || pointers.size !== 1) return;
+  gesture.moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
+  if (gesture.type === 'tap' && gesture.moved > 6 && gesture.canDrag) {
+    const st = dragStart(gesture.part);
+    if (st) { gesture = { ...gesture, type: 'drag', st }; ui.selected = gesture.part; stage.classList.add('is-dragging'); }
+  }
+  if (gesture.type === 'drag') {
+    const s = pxPerMm();
+    dragApply(gesture.part, gesture.handle || 'move', gesture.st, (cur.x - gesture.x) / s, -(cur.y - gesture.y) / s, SNAP_PX / s);
+    if (view) view.setDesign(normalise(design));
+    return;
+  }
+  if (gesture.type === 'tap' && view.zoom.z > 1 && !gesture.canDrag) view.panBy(cur.x - prev.x, cur.y - prev.y);
 });
 const endPointer = (e) => {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
-  if (gesture?.type === 'tap' && gesture.moved < 8 && Date.now() - gesture.t < 500 && e.type === 'pointerup') select(view.pick(gesture.x, gesture.y));
+  if (gesture?.type === 'drag') {
+    ui.guides = [];
+    stage.classList.remove('is-dragging');
+    const part = gesture.part;
+    gesture = null;
+    commit();
+    if (tabFor(part) !== ui.tab) select(part); else { renderPanelKeepScroll(); drawOverlay(); }
+    return;
+  }
+  if (gesture?.type === 'tap' && gesture.moved < 8 && Date.now() - gesture.t < 600 && e.type === 'pointerup') select(gesture.part || null);
   if (!pointers.size) gesture = null;
   stage.classList.toggle('is-zoomed', view && view.zoom.z > 1);
 };
 stage.addEventListener('pointerup', endPointer);
 stage.addEventListener('pointercancel', endPointer);
+
+function tabFor(part) {
+  if (!part) return null;
+  if (part === 'tv' || part === 'soundbar') return 'tv';
+  if (part.startsWith('item:')) return 'room';
+  if (part.startsWith('panel:')) return 'panels';
+  if (part.startsWith('shelf:')) return 'shelving';
+  return { backboard: 'backboard', cabinets: 'cabinets', fireplace: 'fireplace', lighting: 'lighting' }[part] || null;
+}
+
+// arrow keys nudge the selected part by 10 mm (50 mm with Shift)
+document.addEventListener('keydown', (e) => {
+  if (!ui.selected || !DRAGGABLE(ui.selected) || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
+  const step = e.shiftKey ? 50 : 10;
+  const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+  if (e.key === 'Escape' && !$('#mw-preview').classList.contains('is-full')) { ui.selected = null; drawOverlay(); return; }
+  if (!k) return;
+  const st = dragStart(ui.selected);
+  if (!st) return;
+  e.preventDefault();
+  dragApply(ui.selected, 'move', st, k[0], k[1], 0);
+  ui.guides = [];
+  commit();
+  drawOverlay();
+});
 stage.addEventListener('wheel', (e) => {
   if (!view || !(e.ctrlKey || e.metaKey)) return;
   e.preventDefault();
@@ -1047,6 +1285,8 @@ function select(part) {
     if (ui.tab !== 'tv') goTab('tv');
   } else if (part === 'backboard') {
     if (ui.tab !== 'backboard') goTab('backboard');
+  } else if (part === 'fireplace') {
+    if (ui.tab !== 'fireplace') goTab('fireplace');
   } else if (part === 'lighting') {
     if (ui.tab !== 'lighting') goTab('lighting');
   } else if (part === 'cabinets') {
@@ -1076,4 +1316,10 @@ renderPanel();
 refreshChrome();
 startPreview();
 refreshChrome();
+try {
+  if (!localStorage.getItem('mm-media-wall:tip')) {
+    setTimeout(() => toast(isPhone() ? 'Tip: tap anything in the picture to select it, then drag to move it.' : 'Tip: drag anything in the picture to move it, or its round handles to resize it.'), 1500);
+    localStorage.setItem('mm-media-wall:tip', '1');
+  }
+} catch { /* no storage: skip the tip */ }
 window.MMStudio = { get design() { return normalise(design); }, view: () => view, layout: () => layout(normalise(design)) };

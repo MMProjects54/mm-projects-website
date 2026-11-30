@@ -141,9 +141,9 @@ function stone(f, q) {
       if (noise(u * 120, v * 120, 120) > 0.93) s -= 0.18;
     } else if (f.style === 'veneer' || f.style === 'rough' || f.style === 'slate') {
       // relief lit from the top left
-      const amp = f.style === 'rough' ? 1 : f.style === 'veneer' ? 0.6 : 0.35;
-      const sc = f.style === 'slate' ? 3 : 10;
-      const h = (a, b) => fbm(a * sc, b * sc * (f.style === 'slate' ? 3 : 1), 5, sc);
+      const amp = f.style === 'rough' ? 0.8 : f.style === 'veneer' ? 0.5 : 0.35;
+      const sc = f.style === 'slate' ? 3 : f.style === 'veneer' ? 24 : 18;
+      const h = f.style === 'veneer' ? (a, b) => fbm(a * 4, b * 16, 5, 4) : (a, b) => fbm(a * sc, b * sc * (f.style === 'slate' ? 3 : 1), 5, sc);
       const d = 1 / N;
       const dx = h(u + d, v) - h(u - d, v), dy = h(u, v + d) - h(u, v - d);
       s = 1 - (dx + dy) * 9 * amp + (h(u, v) - 0.5) * 0.18 * amp;

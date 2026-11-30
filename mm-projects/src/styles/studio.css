@@ -74,8 +74,21 @@
 .dim__dot { fill: #fff; }
 .dim__pill rect { fill: rgba(14, 17, 15, 0.84); stroke: rgba(255, 255, 255, 0.18); }
 .dim__pill text { fill: #fff; font: 600 11.5px/1 var(--font); text-anchor: middle; font-variant-numeric: tabular-nums; }
-.sel { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.5; stroke-dasharray: 6 5; animation: mw-sel 1.6s ease-out forwards; }
-@keyframes mw-sel { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.sel { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 6 4; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7)); }
+.sel-handle circle:first-child { fill: #fff; stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+.sel-handle circle:last-child { fill: var(--sage); }
+.guide { stroke: #d5527a; stroke-width: 1; stroke-dasharray: 5 4; fill: none; }
+.mw-stage.is-editing { touch-action: none; }
+.mw-stage.is-dragging { cursor: grabbing; }
+.mw-flames { animation: mw-flicker 1.8s ease-in-out infinite alternate; }
+@keyframes mw-flicker { 0% { transform: scaleY(1); opacity: 1; } 40% { transform: scaleY(0.92); opacity: 0.9; } 70% { transform: scaleY(1.05); opacity: 1; } 100% { transform: scaleY(0.96); opacity: 0.94; } }
+.mw-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mw-tpl { display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 10px; border-radius: 14px; border: 1.5px solid var(--border); background: rgba(0, 0, 0, 0.16); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.15s; }
+.mw-tpl:hover { border-color: var(--border-strong); }
+.mw-tpl.is-on { border-color: var(--sage-text); background: var(--sage-tint); }
+.mw-tpl__img { display: block; aspect-ratio: 16 / 10; border-radius: 9px; margin-bottom: 5px; background: #e8e4de center / cover; }
+.mw-tpl__name { font-size: 13.5px; font-weight: 600; padding-inline: 4px; }
+.mw-tpl__desc { font-size: 12px; color: var(--muted); line-height: 1.35; padding-inline: 4px; }
 
 /* full screen (works on iPhone too) */
 .mw-view.is-full { position: fixed; inset: 0; z-index: 200; border-radius: 0; border: 0; padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); background: #0b0d0c; }
@@ -318,6 +331,6 @@ html.mw-lock, html.mw-lock body { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mw-spinner { animation-duration: 3s; }
-  .mw-item.is-flash, .sel { animation: none; }
+  .mw-item.is-flash, .mw-flames { animation: none; }
   .wall-view__canvas { transition: none; }
 }

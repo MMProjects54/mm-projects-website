@@ -6,6 +6,10 @@ import { oakFloor, plaster, floorTexture } from './textures.js';
 import { textureFor, profileById, paintById, PAINTS } from './materials.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+// The TV picture, turned into a data URL once so snapshots (thumbnails, PDF) include it.
+const TV_PICTURE = { url: 'images/studio/tv-screen.jpg' };
+const SHARED = { urls: null, floorTex: {} };
+fetch(TV_PICTURE.url).then((r) => r.blob()).then((b) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })).then((u) => { TV_PICTURE.url = u; }).catch(() => {});
 // Warm-white light colours used in the drawing, and what they become for natural or cool white.
 const WARM = ['#ffbe72', '#ffd9a8', '#ffcf94', '#ffc07a', '#ffd6a0', '#ffc98a', '#ffe2b8'];
 const TEMPS = {
@@ -35,10 +39,13 @@ export class WallView {
     host.prepend(svg);
     this.svg = svg;
 
-    const wood = oakFloor(window.innerWidth > 760 ? 2 : 1);
-    const pl = plaster();
-    this.urls = { wood: wood.map.toDataURL('image/jpeg', 0.85), plaster: pl.map.toDataURL('image/jpeg', 0.85) };
-    this.floorTex = {};
+    if (!SHARED.urls) {
+      const wood = oakFloor(window.innerWidth > 760 ? 2 : 1);
+      const pl = plaster();
+      SHARED.urls = { wood: wood.map.toDataURL('image/jpeg', 0.85), plaster: pl.map.toDataURL('image/jpeg', 0.85) };
+    }
+    this.urls = SHARED.urls;
+    this.floorTex = SHARED.floorTex;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -103,6 +110,7 @@ export class WallView {
     const board = p.backboard ? this.backboard(d, p.backboard, Y, q, extra, evening) : null;
     const shelves = p.shelving.map((u, i) => this.shelfUnit(d, u, i, Y, q, extra, evening));
     const cab = p.cabinet ? this.cabinets(d, p, Y, q, extra, evening) : null;
+    const fire = p.fireplace ? this.fireplace(d, p, Y, q, extra) : null;
     const wallHex = (WALL_COLOURS.find((c) => c.id === d.room.wall) || WALL_COLOURS[0]).hex;
     const floor = FLOORS.find((f) => f.id === d.room.floor) || FLOORS[0];
     this.host.style.background = wallHex;
@@ -131,6 +139,9 @@ export class WallView {
   <linearGradient id="g-capr" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.38"/><stop offset="0.45" stop-color="#000" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-up" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffcf94" stop-opacity="0.9"/><stop offset="0.4" stop-color="#ffc07a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></linearGradient>
+  <linearGradient id="g-firebox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0a09"/><stop offset="0.7" stop-color="#22140c"/><stop offset="1" stop-color="#3a1c0c"/></linearGradient>
+  <linearGradient id="g-embers" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a24" stop-opacity="0.85"/><stop offset="0.5" stop-color="#c2420f"/><stop offset="1" stop-color="#5a1d08"/></linearGradient>
+  <radialGradient id="g-flame" cx="0.5" cy="0.95" r="0.9"><stop offset="0" stop-color="#fff3c4"/><stop offset="0.25" stop-color="#ffc24a"/><stop offset="0.6" stop-color="#ff7a1c" stop-opacity="0.85"/><stop offset="1" stop-color="#d9410a" stop-opacity="0"/></radialGradient>
   <linearGradient id="g-down" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf94" stop-opacity="0.95"/><stop offset="0.35" stop-color="#ffc07a" stop-opacity="0.45"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></linearGradient>
   <filter id="mw-edge" x="-10%" y="-5%" width="120%" height="110%"><feDropShadow dx="6" dy="4" stdDeviation="7" flood-color="#21180f" flood-opacity="0.3"/></filter>
   <filter id="mw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
@@ -153,6 +164,7 @@ ${items}
 ${shelves.map((x) => x.face).join('')}
 ${cab ? cab.face : ''}
 ${board ? board.face : ''}
+${fire ? fire.face : ''}
 ${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(Y(c.y) - 40)}" width="90" height="80" rx="8" fill="#b08d5e"/><rect x="${r1(c.x - 30)}" y="${r1(Y(c.y) - 170)}" width="60" height="340" rx="30" fill="#c9a774" filter="url(#mw-shadow-sm)"/><rect x="${r1(c.x - 30)}" y="${r1(Y(c.y) - 170)}" width="18" height="340" rx="9" fill="#fff" opacity="0.25"/></g>`).join('')}`;
     // parts in front of the wall
     if (p.soundbar) {
@@ -190,6 +202,7 @@ ${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(
         lights += shelves.map((x) => x.night).join('');
         out += `<g class="mw-lights" pointer-events="none" opacity="${(0.35 + Li.brightness / 100 * 0.65).toFixed(2)}">${lights}</g>`;
       }
+      if (fire) out += `<g pointer-events="none">${fire.night}</g>`;
       if (p.tv && d.tv.screen) out += this.screen(p.tv, Y, 0.9);
     }
     // light colour (the drawing uses warm white; swap for natural or cool)
@@ -503,10 +516,47 @@ ${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(
     return '';
   }
 
+  fireplace(d, p, Y, q, extra) {
+    const F = d.fireplace;
+    const r = p.fireplace;
+    const top = Y(r.y + r.h);
+    const recessed = F.type !== 'linear';
+    const trim = F.surround === 'none' ? 8 : 30;
+    let face = '<g data-part="fireplace">';
+    if (p.hearth) {
+      const h = p.hearth;
+      extra.push(this.texPattern('tx-hearth', 'textured-stone', null, h.x, Y(h.y + h.h), q));
+      face += `<g filter="url(#mw-shadow-sm)"><rect x="${r1(h.x)}" y="${r1(Y(h.y + h.h))}" width="${r1(h.w)}" height="${r1(h.h)}" fill="url(#tx-hearth)"/></g><rect x="${r1(h.x)}" y="${r1(Y(h.y + h.h))}" width="${r1(h.w)}" height="4" fill="#fff" opacity="0.35"/>`;
+    }
+    if (recessed) face += `<rect x="${r1(r.x - 12)}" y="${r1(top - 12)}" width="${r1(r.w + 24)}" height="${r1(r.h + 24)}" fill="#0b0908"/>`;
+    face += `<g${recessed ? '' : ' filter="url(#mw-shadow)"'}><rect x="${r1(r.x)}" y="${r1(top)}" width="${r1(r.w)}" height="${r1(r.h)}" rx="3" fill="#151312"/></g>`;
+    const gx = r.x + trim, gy = top + trim, gw = r.w - 2 * trim, gh = r.h - 2 * trim;
+    face += `<rect x="${r1(gx)}" y="${r1(gy)}" width="${r1(gw)}" height="${r1(gh)}" fill="url(#g-firebox)"/>`;
+    // ember bed and flames
+    const bed = gh * 0.2;
+    face += `<rect x="${r1(gx)}" y="${r1(gy + gh - bed)}" width="${r1(gw)}" height="${r1(bed)}" fill="url(#g-embers)"/>`;
+    const n = Math.max(4, Math.round(gw / 150));
+    let flames = '';
+    for (let i = 0; i < n; i++) {
+      const fx = gx + (gw * (i + 0.5)) / n;
+      const fh = gh * (0.38 + ((i * 37) % 23) / 70);
+      const fw = (gw / n) * 1.5;
+      const base = gy + gh - bed * 0.6;
+      flames += `<path d="M${r1(fx - fw / 2)} ${r1(base)}C${r1(fx - fw / 2)} ${r1(base - fh * 0.5)} ${r1(fx - fw * 0.1)} ${r1(base - fh * 0.6)} ${r1(fx + ((i % 3) - 1) * fw * 0.15)} ${r1(base - fh)}C${r1(fx + fw * 0.1)} ${r1(base - fh * 0.6)} ${r1(fx + fw / 2)} ${r1(base - fh * 0.5)} ${r1(fx + fw / 2)} ${r1(base)}Z" fill="url(#g-flame)"/>`;
+    }
+    const flameLayer = `<g clip-path="url(#mw-fireclip)"><rect x="${r1(gx)}" y="${r1(gy + gh - bed)}" width="${r1(gw)}" height="${r1(bed)}" fill="url(#g-embers)"/><g class="mw-flames" filter="url(#mw-flameblur)" style="transform-origin:${r1(gx + gw / 2)}px ${r1(gy + gh)}px">${flames}</g></g>`;
+    face += flameLayer;
+    extra.push(`<clipPath id="mw-fireclip"><rect x="${r1(gx)}" y="${r1(gy)}" width="${r1(gw)}" height="${r1(gh)}"/></clipPath><filter id="mw-flameblur" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>`);
+    face += `<rect x="${r1(gx)}" y="${r1(gy)}" width="${r1(gw)}" height="${r1(gh)}" fill="url(#mw-gloss)"/>`;
+    face += '</g>';
+    const night = `<ellipse cx="${r1(r.x + r.w / 2)}" cy="${r1(top + r.h * 0.7)}" rx="${r1(r.w * 0.75)}" ry="${r1(r.h * 1.1)}" fill="#ff9a45" opacity="0.16" filter="url(#mw-glow)"/>${flameLayer}`;
+    return { face, night };
+  }
+
   screen(r, Y, opacity = 1) {
     const b = Math.max(6, Math.min(10, r.w * 0.005));
     const x = r.x + b, y = Y(r.y + r.h) + b, w = r.w - 2 * b, h = r.h - 2 * b;
-    return `<g pointer-events="none" opacity="${opacity}"><svg x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" viewBox="0 0 768 432" preserveAspectRatio="xMidYMid slice"><image href="images/studio/tv-screen.jpg" width="768" height="432"/></svg>
+    return `<g pointer-events="none" opacity="${opacity}"><svg x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" viewBox="0 0 768 432" preserveAspectRatio="xMidYMid slice"><image href="${TV_PICTURE.url}" width="768" height="432"/></svg>
       <rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" fill="url(#mw-gloss)"/></g>`;
   }
 
@@ -582,5 +632,35 @@ ${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(
   /** The current drawing as a standalone SVG string (for the PDF later). */
   snapshot() {
     return new XMLSerializer().serializeToString(this.svg);
+  }
+}
+
+/** A small picture of a design (JPEG data URL), for template cards and later the PDF. */
+export async function renderThumbnail(design, width = 360, height = 225) {
+  const host = document.createElement('div');
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;`;
+  document.body.appendChild(host);
+  try {
+    const v = new WallView(host);
+    v.cw = width; v.ch = height;
+    v.design = design;
+    v.draw();
+    v.ro.disconnect();
+    const svg = v.svg.cloneNode(true);
+    svg.setAttribute('xmlns', NS);
+    svg.setAttribute('width', width * 2);
+    svg.setAttribute('height', height * 2);
+    const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+    const c = document.createElement('canvas');
+    c.width = width * 2; c.height = height * 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f7f6f3';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally {
+    host.remove();
   }
 }

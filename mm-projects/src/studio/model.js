@@ -86,7 +86,76 @@ export function defaultDesign() {
     shelving: [],
     styling: true,
     lighting: { on: true, temp: 'warm', brightness: 80, downlights: true, cove: false, wallLights: false, aboveCab: false },
+    fireplace: { on: false, type: 'linear', w: 1270, h: 400, auto: true, offsetX: 0, y: 400, hearth: false, surround: 'black' },
+    template: 'signature',
   };
+}
+
+export const FIRE_TYPES = [['linear', 'Wall-mounted linear'], ['recessed', 'Set into the wall'], ['cabinet', 'In the cabinets']];
+export const FIRE_WIDTHS = [800, 1000, 1270, 1500, 1800];
+
+/** Starting designs. Each keeps the customer's room and finishes and replaces the wall itself. */
+export const TEMPLATES = [
+  { id: 'contemporary', name: 'The Contemporary', desc: 'Floating cabinet, lit backboard, slats behind the TV' },
+  { id: 'signature', name: 'The Signature', desc: 'Full-width slats, cabinets and a lit backboard' },
+  { id: 'asymmetric', name: 'The Asymmetric', desc: 'Tall shelving on one side, offset panels' },
+  { id: 'stone', name: 'The Stone Collection', desc: 'Stone panels, textured backboard, warm glow' },
+  { id: 'integrated', name: 'The Integrated', desc: 'Recessed TV, electric fire, lit display niches' },
+  { id: 'architectural', name: 'The Architectural', desc: 'Flat timber panels, clean concealed details' },
+  { id: 'blank', name: 'Blank wall', desc: 'Start from scratch' },
+];
+
+export function applyTemplate(design, id) {
+  const base = defaultDesign();
+  const d = { ...base, room: design.room, tv: { ...base.tv, size: design.tv.size, custom: design.tv.custom, w: design.tv.w, h: design.tv.h, on: id === 'blank' ? design.tv.on : true }, template: id };
+  const W = design.room.width, H = design.room.height;
+  const side = Math.round(Math.min(700, Math.max(450, W * 0.17)) / 10) * 10;
+  const full = (profile, finish, extra = {}) => ({ id: `p${id}1`, profile, finish, paint: 'warm-white', x: 0, w: W, fullHeight: true, y: 0, h: H, ...extra });
+  const shelf = (x, w, extra = {}) => ({ id: `s${id}${x}`, x, w, type: 'open', shelves: 4, colour: 'walnut', back: 'dark', base: 'auto', toCeiling: true, h: 1600, led: true, ...extra });
+  if (id === 'blank') {
+    d.backboard = { ...base.backboard, on: false };
+    d.cabinets = { ...base.cabinets, on: false };
+    d.panels = [];
+    d.shelving = [];
+    d.lighting = { ...base.lighting };
+  } else if (id === 'contemporary') {
+    d.backboard = { ...base.backboard, paint: 'warm-white', t: 36 };
+    d.cabinets = { ...base.cabinets, span: 'backboard', colour: 'stone-grey', handles: 'push', units: 0 };
+    const pw = Math.min(W, 3000);
+    d.panels = [full('slat', 'light-oak', { x: Math.round((W - pw) / 2 / 10) * 10, w: pw })];
+  } else if (id === 'signature') {
+    d.backboard = { ...base.backboard, paint: 'cashmere' };
+    d.cabinets = { ...base.cabinets, colour: 'cashmere' };
+    d.panels = [full('slat', 'walnut')];
+  } else if (id === 'asymmetric') {
+    const sw = Math.round(Math.min(900, Math.max(600, W * 0.22)) / 10) * 10;
+    d.tv.offsetX = -Math.round(sw / 2 / 10) * 10;
+    d.backboard = { ...base.backboard, on: false };
+    d.panels = [full('slat', 'smoked-oak', { w: Math.round(W * 0.38 / 10) * 10 })];
+    d.cabinets = { ...base.cabinets, span: 'custom', w: W - sw, offsetX: -Math.round(sw / 2), colour: 'anthracite', handles: 'groove' };
+    d.shelving = [shelf(W - sw, sw, { colour: 'smoked-oak', base: 'floor', shelves: 5 })];
+    d.lighting = { ...base.lighting, aboveCab: true };
+  } else if (id === 'stone') {
+    d.panels = [full('stone', 'stone-veneer')];
+    d.backboard = { ...base.backboard, finish: 'travertine', t: 50, corners: 'square' };
+    d.cabinets = { ...base.cabinets, colour: 'dark-walnut', ends: 'rounded', top: 'marble', handles: 'push', span: 'backboard' };
+    d.lighting = { ...base.lighting, cove: true };
+  } else if (id === 'integrated') {
+    d.tv.mount = 'recessed';
+    d.tv.centreY = Math.min(H - 600, 1450);
+    d.tv.soundbar = 'none';
+    d.backboard = { ...base.backboard, on: false };
+    d.panels = [full('flat', 'paint', { paint: 'warm-white', profile: 'painted' })];
+    d.cabinets = { ...base.cabinets, on: false };
+    d.shelving = [shelf(0, side, { type: 'open', colour: 'warm-white', back: 'match', base: 'floor', shelves: 4 }), shelf(W - side, side, { type: 'open', colour: 'warm-white', back: 'match', base: 'floor', shelves: 4 })];
+    d.fireplace = { ...base.fireplace, on: true, type: 'recessed', w: 1270, auto: true, hearth: false };
+  } else if (id === 'architectural') {
+    d.panels = [full('architectural', 'oak')];
+    d.backboard = { ...base.backboard, finish: 'concrete', t: 18 };
+    d.cabinets = { ...base.cabinets, colour: 'black', handles: 'groove', top: 'none', lift: 300 };
+    d.lighting = { ...base.lighting, cove: true, downlights: false };
+  }
+  return normalise(d);
 }
 
 export const WALL_COLOURS = [
@@ -275,6 +344,19 @@ export function normalise(input) {
     wallLights: Boolean(li.wallLights),
     aboveCab: Boolean(li.aboveCab),
   };
+  const f = input.fireplace || {};
+  d.fireplace = {
+    on: Boolean(f.on),
+    type: FIRE_TYPES.some(([k]) => k === f.type) ? f.type : 'linear',
+    w: Math.round(clamp(num(f.w, 1270), 500, 2500)),
+    h: Math.round(clamp(num(f.h, 400), 200, 700)),
+    auto: f.auto !== false,
+    offsetX: Math.round(clamp(num(f.offsetX, 0), -W / 2, W / 2)),
+    y: Math.round(clamp(num(f.y, 400), 0, H - 200)),
+    hearth: Boolean(f.hearth),
+    surround: ['black', 'none'].includes(f.surround) ? f.surround : 'black',
+  };
+  d.template = TEMPLATES.some((t) => t.id === input.template) ? input.template : input.template === 'custom' ? 'custom' : 'signature';
   return d;
 }
 
@@ -348,6 +430,27 @@ export function layout(d) {
     const h = u.toCeiling ? d.room.height - y : Math.min(u.h, d.room.height - y);
     return { id: u.id, x: u.x, y, w: u.w, h, ref: u, onCab };
   });
+  const F = d.fireplace;
+  if (F && F.on) {
+    const W = d.room.width;
+    let w = Math.min(F.w, W - 100), h = F.h, x, y;
+    if (F.type === 'cabinet' && parts.cabinet) {
+      const c = parts.cabinet;
+      w = Math.min(w, c.w - 200);
+      h = Math.min(h, c.h - 60);
+      x = c.x + c.w / 2 - w / 2 + (F.auto ? 0 : F.offsetX);
+      y = c.y + (c.h - h) / 2;
+    } else if (F.auto) {
+      const cx = parts.tv ? parts.tv.x + parts.tv.w / 2 : W / 2;
+      x = cx - w / 2;
+      y = top ? top + 150 : F.hearth ? 260 : 300;
+    } else {
+      x = W / 2 + F.offsetX - w / 2;
+      y = F.y;
+    }
+    parts.fireplace = { x, y, w, h };
+    if (F.hearth && F.type !== 'cabinet') parts.hearth = { x: x - 150, y: 0, w: w + 300, h: 60 };
+  }
   delete d._cabTop;
   delete d._cabX;
   parts.panels = (d.panels || []).map((p) => ({ id: p.id, x: p.x, y: p.y, w: Math.min(p.w, d.room.width - p.x), h: p.h, ref: p }));
@@ -424,6 +527,19 @@ export function checks(d) {
     for (const it of d.room.items) if (['door', 'window', 'radiator'].includes(it.type) && overlaps(u, it)) out.push({ level: 'warn', part: 'shelving', msg: `${name} overlaps the ${label(it)}.` });
     if (u.w > 1200 && u.ref.type !== 'floating') out.push({ level: 'info', part: 'shelving', msg: `${name} is over 1200 mm wide, so we\u2019d add a divider in the middle.` });
   });
+  const fp = p.fireplace;
+  if (fp) {
+    const F = d.fireplace;
+    if (F.type === 'cabinet' && !p.cabinet) out.push({ level: 'warn', part: 'fireplace', msg: 'Add cabinets for a fire that sits in the cabinets, or pick another type.' });
+    if (fp.x < -1 || fp.x + fp.w > W + 1) out.push({ level: 'warn', part: 'fireplace', msg: 'The fire runs past the edge of the wall.' });
+    if (p.tv && overlaps(fp, p.tv)) out.push({ level: 'warn', part: 'fireplace', msg: 'The fire overlaps the TV.' });
+    else if (p.tv && p.tv.y > fp.y + fp.h && p.tv.y - (fp.y + fp.h) < 300) out.push({ level: 'warn', part: 'fireplace', msg: 'The TV is very close above the fire. Most makers ask for at least 300 mm, so raise the TV or lower the fire.' });
+    if (p.soundbar && overlaps(fp, p.soundbar)) out.push({ level: 'warn', part: 'fireplace', msg: 'The soundbar clashes with the fire.' });
+    if (F.type !== 'cabinet' && p.cabinet && overlaps(fp, { ...p.cabinet, h: p.cabinet.h + (p.worktop ? p.worktop.h : 0) })) out.push({ level: 'warn', part: 'fireplace', msg: 'The fire overlaps the cabinets. Try \u2018In the cabinets\u2019 instead.' });
+    for (const u of p.shelving) if (overlaps(fp, u)) out.push({ level: 'warn', part: 'fireplace', msg: 'The fire overlaps the shelving.' });
+    if (F.hearth && fp.y > 600) out.push({ level: 'info', part: 'fireplace', msg: 'A hearth normally sits under a fire close to the floor.' });
+    out.push({ level: 'info', part: 'fireplace', msg: 'Electric fires need the ventilation, clearances and power supply the manufacturer specifies. We\u2019ll check all of this at your survey.' });
+  }
   p.panels.forEach((s, i) => {
     const name = p.panels.length > 1 ? `Panel section ${i + 1}` : 'The panelling';
     if (s.ref.x + s.ref.w > W + 1) out.push({ level: 'warn', part: 'panels', msg: `${name} runs past the right edge of the wall.` });
@@ -477,6 +593,11 @@ export function summary(d) {
   const Li = d.lighting;
   const lights = [p.backboard && d.backboard.led && 'behind the backboard', p.cabinet && d.cabinets.led && 'under the cabinets', p.cabinet && Li.aboveCab && 'above the cabinets', p.shelving.some((u) => u.ref.led) && 'in the shelves', Li.downlights && 'ceiling downlights', Li.cove && 'ceiling edge (cove)', Li.wallLights && 'wall lights'].filter(Boolean);
   lines.push(['Lighting', lights.length ? `${LIGHT_TEMPS.find(([k]) => k === Li.temp)[1]}: ${lights.join(', ')}` : 'None']);
+  if (p.fireplace) {
+    const F = d.fireplace;
+    lines.push(['Fireplace', `${FIRE_TYPES.find(([k]) => k === F.type)[1]} electric fire, ${Math.round(p.fireplace.w)} mm wide${F.hearth && F.type !== 'cabinet' ? ', stone-effect hearth' : ''}`]);
+  } else lines.push(['Fireplace', 'None']);
+  if (TEMPLATES.some((t) => t.id === d.template && t.id !== 'blank')) lines.unshift(['Started from', TEMPLATES.find((t) => t.id === d.template).name]);
   lines.push(['Room', `${WALL_COLOURS.find((c) => c.id === d.room.wall).name} walls, ${FLOORS.find((f) => f.id === d.room.floor).name.toLowerCase()} floor, ${d.room.skirting === 'none' ? 'no skirting' : d.room.skirting === 'wall' ? 'skirting painted to match' : 'white skirting'}`]);
   return lines;
 }
