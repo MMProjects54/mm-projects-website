@@ -1,32 +1,35 @@
 {
-  "business": {
-    "name": "MM Projects",
-    "tagline": "Home Improvements & Property Renovations",
-    "serviceArea": "Glasgow and surrounding areas",
-    "areasCovered": []
-  },
-  "siteUrl": "https://mmprojects.uk",
   "contact": {
     "phoneDisplay": "07459 428097",
     "phoneInternational": "+447459428097",
     "whatsappNumber": "447459428097",
-    "whatsappMessage": "Hi MM Projects, I'd like to ask about a project.",
-    "email": ""
+    "whatsappMessage": "Hi MM Projects, I'd like to ask about a project."
   },
   "social": {
-    "instagram": "https://www.instagram.com/mmprojectsuk/",
-    "tiktok": "",
-    "facebook": ""
+    "instagram": "https://www.instagram.com/formandfinishuk?bqrl=d3MzZWp6bXpsZGI3",
+    "tiktok": "https://www.tiktok.com/@mmprojectsuk?_r=1&_t=ZN-9BptFcAsm7q"
+  },
+  "designStudio": {
+    "live": true
   },
   "tally": {
     "enquiryForm": "https://tally.so/r/pbjq9b",
-    "siteVisitForm": "",
     "formBackground": "#536253"
   },
   "booking": {
     "url": "https://cal.com/mmprojectsuk/free-site-survey"
   },
-  "reviewsLink": "",
+  "checkatrade": {
+    "uniqueName": "mmprojectsuk",
+    "companyId": "15016106",
+    "theme": "white"
+  },
+  "business": {
+    "name": "MM Projects",
+    "tagline": "Home Improvements & Property Renovations",
+    "serviceArea": "Glasgow and surrounding areas"
+  },
+  "siteUrl": "https://mmprojects.uk",
   "logo": {
     "mark": "/images/logo-mark.png",
     "alt": "MM Projects logo"
@@ -52,13 +55,5 @@
     "servicesTitle": "Our Services: Kitchens, Bathrooms & Bespoke Joinery in Glasgow | MM Projects",
     "servicesDescription": "Kitchen fitting, bathroom renovations, bespoke joinery, fitted wardrobes, flooring and doors across Glasgow and surrounding areas, from MM Projects.",
     "shareImage": "/images/hero-kitchen-desktop.jpg"
-  },
-  "checkatrade": {
-    "uniqueName": "mmprojectsuk",
-    "companyId": "15016106",
-    "theme": "white"
-  },
-  "designStudio": {
-    "live": false
   }
 }
