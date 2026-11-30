@@ -57,5 +57,8 @@
     "uniqueName": "mmprojectsuk",
     "companyId": "15016106",
     "theme": "white"
+  },
+  "designStudio": {
+    "live": false
   }
 }

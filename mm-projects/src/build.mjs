@@ -174,7 +174,11 @@ async function build() {
   await writeFile(join(OUT, `assets/studio-${studioVersion}/studio.css`), studioCss);
 
   // ---- pages
-  const base = { settings, text, services, projects, reviews, privacy, imageSizes, version, studioVersion };
+  // The dashboard's server functions the studio talks to (finish library, sending designs).
+  const studioApi = String(process.env.STUDIO_API || 'https://app.mmprojects.uk/.netlify/functions').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/i.test(studioApi) && !/^http:\/\/localhost(:\d+)?(\/[\w./-]*)?$/.test(studioApi)) throw new Error(`STUDIO_API should be an https:// address (got "${studioApi}")`);
+  const studioLive = Boolean(settings.designStudio && settings.designStudio.live);
+  const base = { settings, text, services, projects, reviews, privacy, imageSizes, version, studioVersion, studioApi, studioLive };
   const make = (page) => ({
     ...base,
     page,
@@ -206,7 +210,7 @@ async function build() {
   const today = new Date().toISOString().slice(0, 10);
   await writeFile(join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\n${settings.siteUrl ? `\nSitemap: ${settings.siteUrl}/sitemap.xml\n` : ''}`);
   if (settings.siteUrl) {
-    const urls = ['', 'services.html', 'privacy.html'];
+    const urls = ['', 'services.html', 'privacy.html', ...(studioLive ? ['design.html'] : [])];
     await writeFile(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${settings.siteUrl}/${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   }
   await writeFile(join(OUT, '_headers'), `/*
@@ -223,13 +227,13 @@ async function build() {
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-
+${studioLive ? '' : `
 /design.html
   X-Robots-Tag: noindex
 
 /design
   X-Robots-Tag: noindex
-`);
+`}`);
 
   // ---- report
   const files = await walk(OUT);

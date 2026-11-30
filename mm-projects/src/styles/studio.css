@@ -334,3 +334,46 @@ html.mw-lock, html.mw-lock body { overflow: hidden; }
   .mw-item.is-flash, .mw-flames { animation: none; }
   .wall-view__canvas { transition: none; }
 }
+
+/* ---------------------------------------------------------------- Send your design (Review step) */
+.mw-form { display: grid; gap: 14px; }
+.mw-form__intro { margin: 0 0 2px; }
+.mw-form__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.mw-ff { display: grid; gap: 6px; min-width: 0; }
+.mw-ff > label, .mw-ff > span:first-child { font-size: 13px; font-weight: 500; color: var(--muted); }
+.mw-ff input:not([type=checkbox]):not([type=file]), .mw-ff select, .mw-ff textarea {
+  width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18); color: var(--text); font: 400 16px/1.4 var(--font); transition: border-color 0.15s;
+}
+.mw-ff textarea { resize: vertical; min-height: 84px; }
+.mw-ff select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 20px, calc(100% - 13px) 20px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
+.mw-ff select option { color: #111; }
+.mw-ff input:focus, .mw-ff select:focus, .mw-ff textarea:focus { outline: none; border-color: var(--sage-text); }
+.mw-ff.has-error input, .mw-ff.has-error select, .mw-ff.has-error textarea { border-color: #e59a8d; }
+.mw-ff__err { margin: 0; color: #f0a196; font-size: 12.5px; }
+.mw-opt { font-weight: 400; color: var(--muted); opacity: 0.8; }
+.mw-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; color: var(--text); cursor: pointer; }
+.mw-check input { flex: none; width: 20px; height: 20px; margin-top: 1px; accent-color: var(--sage); }
+.mw-check a { color: var(--sage-text); }
+.mw-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.mw-visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.mw-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mw-photo { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-strong); background: rgba(0, 0, 0, 0.18); }
+.mw-photo img { width: 100%; height: 100%; object-fit: cover; }
+.mw-photo__x { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.66); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.mw-photo--add { cursor: pointer; align-content: center; gap: 0; color: var(--muted); font-size: 11.5px; text-align: center; border-style: dashed; }
+.mw-photo--add span[aria-hidden] { font-size: 22px; line-height: 1; color: var(--text); }
+.mw-photo--add:focus-within { outline: 3px solid var(--sage-text); outline-offset: 2px; }
+.mw-form__msg { margin: 0; font-size: 13.5px; color: var(--muted); }
+.mw-form__msg.is-error { color: #f0a196; }
+.mw-form__msg:empty { display: none; }
+.mw-form__btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.mw-form__btns .btn { flex: 1 1 160px; justify-content: center; }
+.mw-sent { display: grid; gap: 10px; padding: 18px; border-radius: 14px; background: rgba(132, 151, 132, 0.14); border: 1px solid rgba(169, 187, 169, 0.3); }
+.mw-sent p { margin: 0; color: var(--muted); font-size: 14px; }
+.mw-sent strong { color: var(--text); }
+.mw-sent__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sage); color: #fff; }
+.mw-sent__btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 4px; }
+.mw-staff { background: rgba(193, 154, 86, 0.08); margin-inline: -4px; padding-inline: 4px; }
+.mw.is-staff-edit .mw-heading span::after { content: ' (staff edit)'; color: #e8c38a; }
+@media (max-width: 520px) { .mw-form__grid { grid-template-columns: 1fr; } }

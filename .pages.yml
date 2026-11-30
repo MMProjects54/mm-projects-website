@@ -315,6 +315,11 @@ content:
           - { name: instagram, label: Instagram, type: string }
           - { name: tiktok, label: TikTok, type: string }
           - { name: facebook, label: Facebook, type: string }
+      - name: designStudio
+        label: Design Studio
+        type: object
+        fields:
+          - { name: live, label: Show the Design Studio on the website, description: "Adds the Design Studio section to the homepage and lets Google find the Design Studio page. Leave unticked while it's being tested.", type: boolean }
       - name: tally
         label: Tally forms
         type: object

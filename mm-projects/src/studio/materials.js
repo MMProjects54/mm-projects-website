@@ -1,6 +1,9 @@
 // Media Wall Studio: the material and profile library.
-// Plain data for now; Phase 6 loads the same shape from the admin dashboard.
-// Textures are painted in code once per finish and cached (no image files needed).
+// Built-in finishes are below. catalogue.js replaces the lists customers can pick
+// from with the library kept in the admin dashboard (names, colours, photos and
+// where each finish is offered); built-ins stay drawable for older saved designs.
+// Textures are painted in code once per finish and cached, unless the library
+// has a photo for that finish.
 import { makeNoise, seeded } from './textures.js';
 
 /** Finishes. kind: wood | solid | stone | metal | paint. Names are generic until supplier products are confirmed. */
@@ -48,6 +51,10 @@ export const PROFILES = [
   { id: 'painted', name: 'Painted wall', pitch: 0, depth: 0, finishes: ['paint'] },
 ];
 
+/** What customers can pick from (null = every built-in). Set by catalogue.js. */
+export const OFFERED = { paints: null, panels: null };
+export const offeredPaints = () => PAINTS.filter((p) => !OFFERED.paints || OFFERED.paints.includes(p.id));
+
 export const BACKBOARD_FINISHES = ['paint', 'oak', 'light-oak', 'walnut', 'dark-walnut', 'concrete', 'marble', 'travertine', 'stone-veneer', 'textured-stone', 'slate', 'bronze'];
 
 export const finishById = (id) => FINISHES.find((f) => f.id === id) || FINISHES[0];
@@ -55,7 +62,8 @@ export const profileById = (id) => PROFILES.find((p) => p.id === id) || PROFILES
 export const paintById = (id) => PAINTS.find((p) => p.id === id) || PAINTS[0];
 export const finishesFor = (profileId) => {
   const p = profileById(profileId);
-  return FINISHES.filter((f) => p.finishes.includes(f.kind));
+  const list = FINISHES.filter((f) => p.finishes.includes(f.kind) && (!OFFERED.panels || OFFERED.panels.includes(f.id) || (f.id === 'paint' && offeredPaints().length)));
+  return list.length ? list : FINISHES.filter((f) => p.finishes.includes(f.kind)).slice(0, 1);
 };
 
 // ------------------------------------------------------------------ textures
@@ -63,6 +71,18 @@ export const finishesFor = (profileId) => {
 export const TILE = { wood: [600, 3600], stone: [1200, 1200], solid: [600, 600], metal: [800, 800], paint: [700, 700] };
 
 const cache = new Map();
+/** Forget painted textures (after the library changes or a photo arrives). */
+export function clearTextures() { cache.clear(); }
+
+/** A photo texture from the library, drawn into a canvas (photos must allow cross-site use, which public storage does). */
+function photoCanvas(img, max = 1024) {
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
 const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
 function paint(w, h, fn) {
@@ -181,14 +201,15 @@ export function textureFor(finishId, paintId, q = 1) {
   if (cache.has(key)) return cache.get(key);
   const f = finishById(finishId);
   let c;
-  if (f.kind === 'wood') c = wood(f, q);
+  if (f.photo && f.kind !== 'paint') c = photoCanvas(f.photo);
+  else if (f.kind === 'wood') c = wood(f, q);
   else if (f.kind === 'stone' || f.kind === 'metal') c = stoneCanvas(f, q);
   else if (f.kind === 'paint') {
     const hex = paintById(paintId).hex;
     const base = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     c = solid({ base });
   } else c = solid(f);
-  const out = { canvas: c, url: c.toDataURL('image/jpeg', 0.86), tile: TILE[f.kind] || TILE.solid };
+  const out = { canvas: c, url: c.toDataURL('image/jpeg', 0.86), tile: (f.photo && f.tile) || TILE[f.kind] || TILE.solid };
   cache.set(key, out);
   return out;
 }
@@ -197,11 +218,12 @@ export function textureFor(finishId, paintId, q = 1) {
 export function swatchFor(finishId, paintId) {
   const key = `sw:${finishId}:${paintId || ''}`;
   if (cache.has(key)) return cache.get(key);
+  const f = finishById(finishId);
   const t = textureFor(finishId, paintId, 1);
   const c = document.createElement('canvas');
   c.width = c.height = 96;
   const g = c.getContext('2d');
-  const src = t.canvas;
+  const src = f.thumbPhoto ? photoCanvas(f.thumbPhoto, 192) : t.canvas;
   const sw = Math.min(src.width, src.height);
   g.drawImage(src, 0, 0, sw, sw, 0, 0, 96, 96);
   const url = c.toDataURL('image/jpeg', 0.85);

@@ -480,3 +480,16 @@ body.has-dialog { overflow: hidden; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* Design Studio invitation (homepage, under the hero) */
+.studio-cta { background: var(--background-alt); }
+.studio-cta__inner { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.studio-cta__content .section-intro { margin-bottom: 26px; }
+.studio-cta__media { position: relative; margin: 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border); background: var(--surface); aspect-ratio: 16 / 9.5; }
+.studio-cta__media img { width: 100%; height: 100%; object-fit: cover; }
+.studio-cta__tag { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(18, 21, 19, 0.72); color: #e9ece8; font-size: 12px; backdrop-filter: blur(6px); }
+@media (max-width: 899px) {
+  .studio-cta__inner { grid-template-columns: 1fr; }
+  .studio-cta__media { order: -1; }
+  .studio-cta__btn { width: 100%; justify-content: center; }
+}

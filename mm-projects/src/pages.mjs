@@ -3,7 +3,7 @@ import { esc, fill } from './lib/html.mjs';
 import { icon } from './lib/icons.mjs';
 import { documentShell } from './components/layout.mjs';
 import { button, sectionHeading, img } from './components/ui.mjs';
-import { hero, servicesSection, projectsSection, beforeAfterSection, aboutSection, quoteSection, reviewsSection } from './components/sections.mjs';
+import { hero, studioSection, servicesSection, projectsSection, beforeAfterSection, aboutSection, quoteSection, reviewsSection } from './components/sections.mjs';
 
 export function homePage(ctx) {
   const { settings } = ctx;
@@ -11,7 +11,7 @@ export function homePage(ctx) {
     title: settings.seo.homeTitle,
     description: settings.seo.homeDescription,
     path: '',
-    body: [hero(ctx), quoteSection(ctx), projectsSection(ctx), beforeAfterSection(ctx), servicesSection(ctx), reviewsSection(ctx), aboutSection(ctx)].filter(Boolean).join('\n'),
+    body: [hero(ctx), studioSection(ctx), quoteSection(ctx), projectsSection(ctx), beforeAfterSection(ctx), servicesSection(ctx), reviewsSection(ctx), aboutSection(ctx)].filter(Boolean).join('\n'),
   });
 }
 
@@ -93,7 +93,7 @@ export function notFoundPage(ctx) {
   });
 }
 
-// Media Wall Design Studio (hidden preview until launch: not linked, not indexed).
+// Media Wall Design Studio. Hidden (not linked, not indexed) until "live" is ticked in Business settings.
 export function designPage(ctx) {
   const { settings } = ctx;
   const v = ctx.studioVersion;
@@ -116,7 +116,7 @@ export function designPage(ctx) {
     title: `Design Studio | ${settings.business.name}`,
     description: 'Design your own bespoke media or feature wall and see it come to life as you choose.',
     path: 'design.html',
-    noindex: true,
+    noindex: !ctx.studioLive,
     head: `<link rel="stylesheet" href="assets/studio-${v}/studio.css">
 <script type="module" src="assets/studio-${v}/studio.js"></script>`,
     body: `<section class="mw-hero" aria-labelledby="mw-title">
@@ -133,7 +133,7 @@ export function designPage(ctx) {
     </ul>
   </div>
 </section>
-<section class="mw" id="mw" aria-label="Design your media wall">
+<section class="mw" id="mw" aria-label="Design your media wall" data-api="${esc(ctx.studioApi || '')}" data-phone="${esc(settings.contact.phoneDisplay || '')}" data-site="${esc(settings.siteUrl || '')}" data-business="${esc(settings.business.name)}" data-privacy="privacy.html">
   <h2 class="mw-heading"><span>Design your media wall</span></h2>
   <div class="mw__grid">
     <nav class="mw-nav" id="mw-tabs" role="tablist" aria-label="Design steps" aria-orientation="vertical"></nav>

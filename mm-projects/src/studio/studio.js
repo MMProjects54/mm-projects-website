@@ -1,11 +1,25 @@
 // Media Wall Studio: the page controller (steps, options, preview controls, saving).
-import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS, TEMPLATES, applyTemplate, FIRE_TYPES, FIRE_WIDTHS } from './model.js';
-import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch } from './materials.js';
+import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS, TEMPLATES, applyTemplate, FIRE_TYPES, FIRE_WIDTHS, takeoff } from './model.js';
+import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch, offeredPaints } from './materials.js';
+import { applyCatalogue, loadPhotos, cachedCatalogue, fetchCatalogue } from './catalogue.js';
+import { newForm, enquiryHtml, validate, preparePhoto, sendDesign, tidyPostcode } from './enquiry.js';
+import { designPdf, savePdf } from './pdf-design.js';
 import { WallView, webglAvailable, renderThumbnail } from './scene.js';
 import { dimensionsSvg, partRect, HANDLES, handleKind, handlePoint } from './dimensions.js';
 
-const STORE = 'mm-media-wall:v1';
 const root = document.getElementById('mw');
+const CFG = {
+  api: (root.dataset.api || '').replace(/\/+$/, ''),
+  phone: root.dataset.phone || '',
+  site: root.dataset.site || '',
+  business: root.dataset.business || 'MM Projects',
+  privacy: root.dataset.privacy || 'privacy.html',
+};
+// Staff edit mode: opened from the MM Projects dashboard to revise a customer's design.
+// It never touches the visitor's own saved design, and only talks to the dashboard that opened it.
+const EDIT = new URLSearchParams(location.search).has('edit') && window.opener ? { origin: '', label: '', ready: false } : null;
+const ADMIN_ORIGINS = [(() => { try { return new URL(CFG.api).origin; } catch { return ''; } })()].concat(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? ['http://localhost:8090'] : []).filter(Boolean);
+const STORE = EDIT ? 'mm-media-wall:staff-edit' : 'mm-media-wall:v1';
 const $ = (sel, el = root) => el.querySelector(sel);
 const $$ = (sel, el = root) => [...el.querySelectorAll(sel)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -99,7 +113,7 @@ const TABS = [
 
 // ------------------------------------------------------------------ state
 let design = defaultDesign();
-const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false, open: new Set(), guides: [] };
+const ui = { tab: 'room', measure: false, light: 'day', visited: new Set(['room']), selected: null, restored: false, open: new Set(), guides: [], form: newForm() };
 const history = { past: [], future: [] };
 let committed = JSON.stringify(design);
 
@@ -115,6 +129,7 @@ function load() {
       ui.light = saved.ui.light === 'evening' ? 'evening' : 'day';
       if (TABS.some((t) => t.id === saved.ui.tab)) ui.tab = saved.ui.tab;
       (saved.ui.visited || []).forEach((t) => ui.visited.add(t));
+      if (saved.ui.sent && typeof saved.ui.sent === 'object') ui.form.sent = { reference: Number(saved.ui.sent.reference) || null, name: String(saved.ui.sent.name || '').slice(0, 100), photosFailed: false, at: saved.ui.sent.at };
     }
     ui.restored = true;
   } catch { /* storage blocked or old data: start fresh */ }
@@ -122,7 +137,7 @@ function load() {
 
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ design, ui: { measure: ui.measure, light: ui.light, tab: ui.tab, visited: [...ui.visited] }, savedAt: new Date().toISOString() }));
+    localStorage.setItem(STORE, JSON.stringify({ design, ui: { measure: ui.measure, light: ui.light, tab: ui.tab, visited: [...ui.visited], sent: ui.form.sent }, savedAt: new Date().toISOString() }));
   } catch { /* private mode: the design still works, it just isn't remembered */ }
 }
 
@@ -286,9 +301,9 @@ const finishPicker = (path, ids, current, currentPaint) => `<div class="mw-swatc
   }).join('')}
 </div>`;
 
-const paintPicker = (path, current) => `<div class="mw-field"><span class="mw-label">Colour: <strong>${esc(PAINTS.find((c) => c.id === current).name)}</strong></span>
+const paintPicker = (path, current) => `<div class="mw-field"><span class="mw-label">Colour: <strong>${esc((PAINTS.find((c) => c.id === current) || PAINTS[0]).name)}</strong></span>
   <div class="mw-colours" role="radiogroup" aria-label="Paint colour">
-  ${PAINTS.map((c) => `<button type="button" role="radio" aria-checked="${c.id === current}" class="mw-colour${c.id === current ? ' is-on' : ''}" data-set="${path}" data-value="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"><span style="background:${c.hex}"></span></button>`).join('')}
+  ${offeredPaints().map((c) => `<button type="button" role="radio" aria-checked="${c.id === current}" class="mw-colour${c.id === current ? ' is-on' : ''}" data-set="${path}" data-value="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"><span style="background:${c.hex}"></span></button>`).join('')}
   </div></div>`;
 
 /** Cabinet and shelving colours: paints shown as colour, woods as a wood swatch. */
@@ -653,21 +668,126 @@ function fireplacePanel() {
 
 function reviewPanel() {
   const d = normalise(design);
+  const send = EDIT
+    ? `<div class="mw-section mw-staff">
+    <h3 class="mw-h3">Staff: save your changes</h3>
+    <p class="mw-hint">Editing ${esc(EDIT.label || 'a customer design')}. Saving adds a new version in the dashboard. The customer’s original is kept.</p>
+    <label class="mw-ff" for="e-note"><span>What changed? <span class="mw-opt">(optional)</span></span><input id="e-note" maxlength="200" placeholder="e.g. Wider backboard after survey"></label>
+    <div class="mw-form__btns"><button type="button" class="btn btn--primary" data-action="staff-save">Save as new version</button><button type="button" class="btn btn--outline" data-action="pdf">Download (PDF)</button></div>
+    <p class="mw-form__msg" id="mw-staff-msg" role="status"></p>
+  </div>`
+    : `<div class="mw-section" id="mw-send">
+    <h3 class="mw-h3">Send your design</h3>
+    ${CFG.api ? enquiryHtml(ui.form, { privacyUrl: CFG.privacy, phone: CFG.phone }) : '<p class="mw-coming">Sending designs online isn’t available just now. Download your design and call us to talk it through.</p><button type="button" class="btn btn--outline" data-action="pdf">Download (PDF)</button>'}
+  </div>`;
   return `<div class="mw-section">
     <dl class="mw-summary">${summary(d).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     ${notesFor(null) || `<p class="mw-ok">${icon('check', 16)}<span>Everything fits. Nice work.</span></p>`}
   </div>
-  <div class="mw-section">
-    <h3 class="mw-h3">Send your design</h3>
-    <p class="mw-coming">Soon you’ll be able to download your design and send it to us for a free, no-obligation quote here.</p>
-  </div>
-  <div class="mw-section">
+  ${send}
+  ${EDIT ? '' : `<div class="mw-section">
     <div class="mw-reset" id="mw-reset">
       <button type="button" class="mw-link" data-action="ask-reset">Start again with a fresh design</button>
     </div>
-  </div>`;
+  </div>`}`;
 }
 
+// ------------------------------------------------------------------ sending, PDF and staff edits
+async function makePdf(btn) {
+  if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = 'Preparing…'; }
+  try {
+    const d = normalise(design);
+    const picture = await renderThumbnail(d, 900, Math.round(900 * Math.min(0.75, d.room.height / d.room.width + 0.08)), { scale: 2, quality: 0.86 });
+    const bytes = designPdf({
+      picture, summary: summary(d), notes: checks(d).filter((c) => c.level === 'warn').map((c) => c.msg),
+      reference: ui.form.sent && ui.form.sent.reference, business: CFG.business, phone: CFG.phone, site: CFG.site.replace(/^https?:\/\//, ''),
+    });
+    savePdf(bytes);
+  } catch (err) {
+    console.error(err);
+    toast('Sorry, the PDF couldn’t be made on this device.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.label; }
+  }
+}
+
+function readForm() {
+  const f = ui.form;
+  const form = $('#mw-enquiry');
+  if (!form) return f;
+  for (const k of ['name', 'email', 'phone', 'postcode', 'budget', 'timeframe', 'notes', 'website']) if (form.elements[k]) f[k] = form.elements[k].value;
+  f.consent = form.elements.consent.checked;
+  return f;
+}
+
+function redrawSend(focus) {
+  const box = $('#mw-send');
+  if (!box) return;
+  box.innerHTML = `<h3 class="mw-h3">Send your design</h3>${enquiryHtml(ui.form, { privacyUrl: CFG.privacy, phone: CFG.phone })}`;
+  if (focus) $(focus)?.focus();
+}
+
+async function submitEnquiry() {
+  const f = readForm();
+  f.postcode = tidyPostcode(f.postcode);
+  f.errors = validate(f);
+  f.message = '';
+  if (Object.keys(f.errors).length) {
+    f.status = 'error';
+    f.message = 'Please check the highlighted details.';
+    redrawSend(`#e-${Object.keys(f.errors)[0]}`);
+    return;
+  }
+  f.status = 'sending';
+  redrawSend();
+  const d = normalise(design);
+  let preview = null;
+  try {
+    preview = await renderThumbnail(d, 640, 400, { scale: 2, quality: 0.78 });
+    if (preview.length > 500000) preview = await renderThumbnail(d, 480, 300, { scale: 2, quality: 0.72 });
+  } catch { /* send without a picture */ }
+  const msg = (text) => { const el = $('#mw-send .mw-form__msg') || $('#mw-send button[type=submit]'); if (el) el.textContent = text; };
+  const r = await sendDesign(CFG.api, f, { design: d, summary: summary(d), takeoff: takeoff(d), preview }, msg);
+  if (!r.ok) {
+    f.status = 'error';
+    f.message = r.message;
+    if (r.fields) f.errors = Object.fromEntries(Object.entries(r.fields).filter(([k]) => ['name', 'email', 'phone', 'postcode', 'budget', 'timeframe', 'consent', 'photos'].includes(k)));
+    redrawSend();
+    return;
+  }
+  f.status = 'sent';
+  f.sent = { reference: r.reference, name: f.name.trim(), photosFailed: r.photosFailed, at: Date.now() };
+  f.show = false;
+  f.ref = null;
+  f.photos.forEach((p) => URL.revokeObjectURL(p.url));
+  f.photos = [];
+  save();
+  redrawSend();
+  $('#mw-send')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+async function addPhotos(files) {
+  const f = readForm();
+  f.errors = { ...f.errors };
+  delete f.errors.photos;
+  for (const file of files) {
+    if (f.photos.length >= 8) { f.errors.photos = 'You can add up to 8 photos.'; break; }
+    try {
+      const blob = await preparePhoto(file);
+      f.photos.push({ blob, name: file.name || 'photo.jpg', url: URL.createObjectURL(blob) });
+    } catch (err) { f.errors.photos = err.message; }
+  }
+  redrawSend();
+}
+
+function staffSave(btn) {
+  if (!EDIT || !EDIT.origin) return;
+  const d = normalise(design);
+  btn.disabled = true;
+  $('#mw-staff-msg').textContent = 'Saving…';
+  window.opener.postMessage({ type: 'mm-studio:save', design: d, summary: summary(d), takeoff: takeoff(d), note: ($('#e-note')?.value || '').trim().slice(0, 200) }, EDIT.origin);
+  setTimeout(() => { btn.disabled = false; }, 1500);
+}
 function soonPanel(tab) {
   return `<div class="mw-section">
     <p class="mw-lead">${esc(tab.lead)}</p>
@@ -863,6 +983,24 @@ panel.addEventListener('change', (e) => {
   renderPanelKeepScroll(el.id);
 });
 
+panel.addEventListener('submit', (e) => {
+  if (e.target.id !== 'mw-enquiry') return;
+  e.preventDefault();
+  if (ui.form.status !== 'sending') submitEnquiry();
+});
+// Clear a field's message as soon as it's corrected.
+panel.addEventListener('input', (e) => {
+  const ff = e.target.closest && e.target.closest('#mw-enquiry .mw-ff.has-error');
+  if (!ff) return;
+  ff.classList.remove('has-error');
+  ff.querySelector('.mw-ff__err')?.remove();
+  e.target.removeAttribute('aria-invalid');
+  delete ui.form.errors[e.target.name];
+}, true);
+panel.addEventListener('change', (e) => {
+  if (e.target.id === 'e-photos' && e.target.files) addPhotos([...e.target.files]);
+}, true);
+
 panel.addEventListener('toggle', (e) => {
   const d = e.target.closest && e.target.closest('details[data-more]');
   if (!d) return;
@@ -979,7 +1117,17 @@ panel.addEventListener('click', (e) => {
     toast('Removed.', true);
     return;
   }
+  if (b.dataset.removePhoto) {
+    const f = readForm();
+    const [gone] = f.photos.splice(Number(b.dataset.removePhoto), 1);
+    if (gone) URL.revokeObjectURL(gone.url);
+    redrawSend();
+    return;
+  }
   const a = b.dataset.action;
+  if (a === 'pdf') { readForm(); makePdf(b); return; }
+  if (a === 'send-again') { ui.form.show = true; ui.form.status = ''; ui.form.message = ''; ui.form.started = Date.now() - 60000; redrawSend('#e-name'); return; }
+  if (a === 'staff-save') { staffSave(b); return; }
   if (a === 'typical') {
     const prev = design.room.width;
     Object.assign(design.room, TYPICAL_ROOM, { approx: true });
@@ -1310,14 +1458,60 @@ function select(part) {
 
 
 // ------------------------------------------------------------------ start
+// The finish library: last copy on this device straight away, the latest in the background.
+function useCatalogue(list) {
+  const jobs = applyCatalogue(list);
+  if (jobs.length) loadPhotos(jobs, () => { swatchUrls.clear(); refresh({ panel: true }); view?.requestRender(); });
+}
+const cachedLib = cachedCatalogue();
+if (cachedLib) useCatalogue(cachedLib);
+fetchCatalogue(CFG.api).then((list) => {
+  if (!list || JSON.stringify(list) === JSON.stringify(cachedLib)) return;
+  useCatalogue(list);
+  swatchUrls.clear();
+  design = normalise(design);
+  refresh({ panel: true });
+  view?.requestRender();
+});
+
 load();
 ui.visited.add(ui.tab);
+if (EDIT) {
+  ui.restored = false;
+  root.classList.add('is-staff-edit');
+  window.addEventListener('message', (e) => {
+    if (!ADMIN_ORIGINS.includes(e.origin) || e.source !== window.opener) return;
+    const m = e.data;
+    if (!m || typeof m !== 'object') return;
+    EDIT.origin = e.origin;
+    if (m.type === 'mm-studio:load' && m.design && typeof m.design === 'object') {
+      design = normalise(m.design);
+      EDIT.label = String(m.label || '').slice(0, 120);
+      committed = JSON.stringify(design);
+      history.past = []; history.future = [];
+      save();
+      ui.tab = 'review';
+      ui.visited = new Set(TABS.map((t) => t.id));
+      renderPanel();
+      refresh();
+      toast(`Loaded ${EDIT.label || 'the customer design'}. Make your changes, then save on the Review step.`);
+    } else if (m.type === 'mm-studio:saved') {
+      const el = $('#mw-staff-msg');
+      if (el) el.textContent = `Saved as version ${Number(m.version) || ''} in the dashboard.`;
+      toast('Saved to the dashboard.');
+    } else if (m.type === 'mm-studio:error') {
+      const el = $('#mw-staff-msg');
+      if (el) el.textContent = String(m.message || 'Could not save.').slice(0, 200);
+    }
+  });
+  for (const o of ADMIN_ORIGINS) { try { window.opener.postMessage({ type: 'mm-studio:ready' }, o); } catch { /* not that one */ } }
+}
 renderPanel();
 refreshChrome();
 startPreview();
 refreshChrome();
 try {
-  if (!localStorage.getItem('mm-media-wall:tip')) {
+  if (!EDIT && !localStorage.getItem('mm-media-wall:tip')) {
     setTimeout(() => toast(isPhone() ? 'Tip: tap anything in the picture to select it, then drag to move it.' : 'Tip: drag anything in the picture to move it, or its round handles to resize it.'), 1500);
     localStorage.setItem('mm-media-wall:tip', '1');
   }

@@ -606,3 +606,72 @@ export function colourName(id) {
   const p = PAINTS.find((c) => c.id === id);
   return (p ? p.name : finishById(id).name).toLowerCase();
 }
+
+// Paints whose id in the admin library differs (a finish already uses the short name).
+const LIB_ID = { cream: 'cream-paint', black: 'black-paint' };
+const libColour = (id) => (PAINTS.some((c) => c.id === id) ? LIB_ID[id] || id : id);
+
+/**
+ * A first materials list worked out from the design, for MM Projects staff
+ * (never shown with prices to customers). Quantities are approximate and are
+ * checked on survey. Each line: { item, qty, unit: 'm²' | 'm' | 'each', finish?, size? }
+ */
+export function takeoff(d) {
+  const p = layout(d);
+  const out = [];
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const add = (line) => { if (line.qty > 0) out.push({ ...line, qty: r2(line.qty) }); };
+  const W = d.room.width;
+  if (p.backboard) {
+    const B = d.backboard;
+    add({ item: 'Backboard', qty: (p.backboard.w * p.backboard.h) / 1e6, unit: 'm²', finish: B.finish === 'paint' ? libColour(B.paint) : B.finish, size: `${Math.round(p.backboard.w)} × ${Math.round(p.backboard.h)} × ${B.t} mm, ${B.corners} corners` });
+  }
+  const groups = new Map();
+  for (const s of p.panels) {
+    const ref = s.ref;
+    const prof = profileById(ref.profile);
+    const finish = ref.finish === 'paint' || prof.id === 'painted' ? libColour(ref.paint) : ref.finish;
+    const key = `${prof.id}:${finish}`;
+    const g = groups.get(key) || { item: prof.id === 'painted' ? 'Painted wall' : `Wall panels (${prof.name.toLowerCase()})`, qty: 0, unit: 'm²', finish, sizes: [] };
+    g.qty += (s.w * s.h) / 1e6;
+    g.sizes.push(`${Math.round(s.w)} × ${Math.round(s.h)}`);
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) add({ item: g.item, qty: g.qty, unit: g.unit, finish: g.finish, size: `${g.sizes.join(', ')} mm` });
+  if (p.cabinet) {
+    const C = d.cabinets;
+    const fronts = { doors: 'doors', drawers: 'drawers', mixed: 'doors and drawers' }[C.fronts];
+    add({ item: `${C.type === 'floating' ? 'Floating' : 'Floor-standing'} cabinets (${unitCount(C, p.cabinet.w)} units, ${fronts})`, qty: p.cabinet.w / 1000, unit: 'm', finish: libColour(C.colour), size: `${Math.round(p.cabinet.w)} × ${C.h} × ${C.depth} mm` });
+    if (C.top !== 'none') add({ item: 'Cabinet top', qty: p.cabinet.w / 1000, unit: 'm', finish: C.top === 'match' ? libColour(C.colour) : C.top, size: `${Math.round(p.cabinet.w)} × ${C.depth} × ${C.topT} mm` });
+    if (C.handles === 'bar' || C.handles === 'knob') add({ item: C.handles === 'bar' ? 'Bar handles' : 'Knobs', qty: unitCount(C, p.cabinet.w) * (C.fronts === 'doors' ? 1 : 2), unit: 'each' });
+  }
+  for (const u of p.shelving) {
+    const t = SHELF_TYPES.find(([k]) => k === u.ref.type)[1].toLowerCase();
+    add({ item: `Shelving unit (${t}, ${u.ref.shelves} shelves)`, qty: 1, unit: 'each', finish: libColour(u.ref.colour), size: `${Math.round(u.w)} × ${Math.round(u.h)} mm` });
+  }
+  const Li = d.lighting;
+  if (Li.on !== false) {
+    let led = 0;
+    if (p.backboard && d.backboard.led) led += (2 * (p.backboard.w + p.backboard.h)) / 1000;
+    if (p.cabinet && d.cabinets.led) led += p.cabinet.w / 1000;
+    if (p.cabinet && Li.aboveCab) led += p.cabinet.w / 1000;
+    for (const u of p.shelving) if (u.ref.led) led += (u.ref.type === 'floating' ? u.ref.shelves : Math.max(1, u.ref.shelves - 1)) * u.w / 1000;
+    if (Li.cove) led += W / 1000;
+    if (led) {
+      add({ item: `LED strip (${LIGHT_TEMPS.find(([k]) => k === Li.temp)[1].toLowerCase()})`, qty: led, unit: 'm' });
+      add({ item: 'LED driver and controls', qty: Math.max(1, Math.ceil(led / 10)), unit: 'each' });
+    }
+    if (Li.downlights) add({ item: 'Ceiling downlights', qty: Math.max(2, Math.round(W / 900)), unit: 'each' });
+    if (Li.wallLights) add({ item: 'Wall lights', qty: 2, unit: 'each' });
+  }
+  if (d.tv.on) {
+    add({ item: d.tv.mount === 'recessed' ? 'TV recess and bracket' : 'TV wall bracket', qty: 1, unit: 'each', size: `${d.tv.custom ? 'Custom' : `${d.tv.size}″`} TV` });
+    add({ item: `Cable management (${CABLE_OPTIONS.find(([k]) => k === d.tv.cables)[1].toLowerCase()})`, qty: 1, unit: 'each' });
+  }
+  if (p.fireplace) {
+    const F = d.fireplace;
+    add({ item: `Electric fire (${FIRE_TYPES.find(([k]) => k === F.type)[1].toLowerCase()})`, qty: 1, unit: 'each', size: `${Math.round(p.fireplace.w)} mm wide` });
+    if (p.hearth) add({ item: 'Stone-effect hearth', qty: 1, unit: 'each', size: `${Math.round(p.hearth.w)} mm` });
+  }
+  return out.slice(0, 60);
+}

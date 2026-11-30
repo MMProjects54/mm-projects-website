@@ -20,6 +20,26 @@ export function hero(ctx) {
 </section>`;
 }
 
+/** Homepage invitation to the Design Studio (shown once it's switched on in Business settings). */
+export function studioSection(ctx) {
+  if (!ctx.studioLive) return '';
+  const pic = 'images/studio/media-wall-hero.jpg';
+  return `<section class="section studio-cta" aria-labelledby="studio-cta-title">
+  <div class="container studio-cta__inner">
+    <div class="studio-cta__content">
+      <p class="eyebrow">MM Projects Design Studio</p>
+      <h2 class="section-title" id="studio-cta-title">Your Wall. Your Way.</h2>
+      <p class="section-intro">Design your own bespoke media or feature wall. Explore premium materials, customise your layout and see your ideas come to life in real time.</p>
+      ${button({ href: 'design.html', label: 'Start Designing', arrow: true, className: 'studio-cta__btn' })}
+    </div>
+    <figure class="studio-cta__media">
+      <picture><source type="image/webp" srcset="images/studio/media-wall-hero.webp">${img(ctx, { src: pic, alt: 'Example media wall design with walnut slat panels, a stone backboard and floating cabinets', sizes: '(min-width: 900px) 55vw, 100vw' })}</picture>
+      <figcaption class="studio-cta__tag">${icon('image', { size: 14 })}Example design</figcaption>
+    </figure>
+  </div>
+</section>`;
+}
+
 export function servicesSection(ctx) {
   const t = ctx.text.services;
   return `<section class="section services" id="services" aria-labelledby="services-title">

@@ -636,7 +636,7 @@ ${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(
 }
 
 /** A small picture of a design (JPEG data URL), for template cards and later the PDF. */
-export async function renderThumbnail(design, width = 360, height = 225) {
+export async function renderThumbnail(design, width = 360, height = 225, { scale = 2, quality = 0.82, light = 'day' } = {}) {
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;`;
   document.body.appendChild(host);
@@ -644,22 +644,23 @@ export async function renderThumbnail(design, width = 360, height = 225) {
     const v = new WallView(host);
     v.cw = width; v.ch = height;
     v.design = design;
+    if (light !== 'day' && v.setLight) v.light = light;
     v.draw();
     v.ro.disconnect();
     const svg = v.svg.cloneNode(true);
     svg.setAttribute('xmlns', NS);
-    svg.setAttribute('width', width * 2);
-    svg.setAttribute('height', height * 2);
+    svg.setAttribute('width', width * scale);
+    svg.setAttribute('height', height * scale);
     const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
     const img = new Image();
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
     const c = document.createElement('canvas');
-    c.width = width * 2; c.height = height * 2;
+    c.width = width * scale; c.height = height * scale;
     const g = c.getContext('2d');
     g.fillStyle = '#f7f6f3';
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, 0, 0);
-    return c.toDataURL('image/jpeg', 0.82);
+    return c.toDataURL('image/jpeg', quality);
   } finally {
     host.remove();
   }
