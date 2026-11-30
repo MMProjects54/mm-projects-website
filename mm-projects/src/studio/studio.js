@@ -1,7 +1,7 @@
 // Media Wall Studio: the page controller (steps, options, preview controls, saving).
-import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS, TEMPLATES, applyTemplate, FIRE_TYPES, FIRE_WIDTHS, takeoff } from './model.js';
+import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS, TEMPLATES, BUILT_IN_TEMPLATES, TEMPLATE_DESIGNS, applyTemplate, FIRE_TYPES, FIRE_WIDTHS, takeoff, fitToWidth } from './model.js';
 import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch, offeredPaints } from './materials.js';
-import { applyCatalogue, loadPhotos, cachedCatalogue, fetchCatalogue } from './catalogue.js';
+import { applyCatalogue, applyTemplates, loadPhotos, cachedCatalogue, fetchCatalogue } from './catalogue.js';
 import { newForm, enquiryHtml, validate, preparePhoto, sendDesign, tidyPostcode } from './enquiry.js';
 import { designPdf, savePdf } from './pdf-design.js';
 import { WallView, webglAvailable, renderThumbnail } from './scene.js';
@@ -183,22 +183,7 @@ function setPath(obj, path, value) {
 
 /** When the wall gets wider or narrower, keep things where they belong. */
 function rescaleWidth(prev, next) {
-  if (!prev || prev === next) return;
-  const k = next / prev;
-  for (const s of design.panels) {
-    const atLeft = s.x <= 1, atRight = s.x + s.w >= prev - 1;
-    if (atLeft && atRight) { s.x = 0; s.w = next; }
-    else if (atRight) s.x = Math.max(0, next - s.w);
-    else if (!atLeft) s.x = Math.round(((s.x + s.w / 2) * k - s.w / 2) / 10) * 10;
-  }
-  for (const u of design.shelving) {
-    if (u.x + u.w >= prev - 1 && u.x > 1) u.x = Math.max(0, next - u.w);
-    else if (u.x > 1) u.x = Math.round(((u.x + u.w / 2) * k - u.w / 2) / 10) * 10;
-  }
-  design.cabinets.offsetX = Math.round((design.cabinets.offsetX * k) / 10) * 10;
-  for (const it of design.room.items) it.x = Math.max(0, Math.round(((it.x + it.w / 2) * k - it.w / 2) / 10) * 10);
-  design.tv.offsetX = Math.round((design.tv.offsetX * k) / 10) * 10;
-  design.backboard.offsetX = Math.round((design.backboard.offsetX * k) / 10) * 10;
+  fitToWidth(design, prev, next);
 }
 
 /** A TV size that suits the wall and the viewing distance. */
@@ -330,7 +315,8 @@ const profilePicker = (path, sec) => `<div class="mw-swatches mw-swatches--profi
 
 const thumbs = new Map();
 let thumbBusy = false;
-const thumbKey = (id) => `${id}:${design.room.width}x${design.room.height}:${design.room.wall}:${design.room.floor}:${design.tv.size}`;
+let thumbGen = 0;   // bumped when the starting designs change
+const thumbKey = (id) => `${thumbGen}:${id}:${design.room.width}x${design.room.height}:${design.room.wall}:${design.room.floor}:${design.tv.size}`;
 
 async function fillTemplateThumbs() {
   if (thumbBusy) return;
@@ -671,9 +657,11 @@ function reviewPanel() {
   const send = EDIT
     ? `<div class="mw-section mw-staff">
     <h3 class="mw-h3">Staff: save your changes</h3>
-    <p class="mw-hint">Editing ${esc(EDIT.label || 'a customer design')}. Saving adds a new version in the dashboard. The customer’s original is kept.</p>
-    <label class="mw-ff" for="e-note"><span>What changed? <span class="mw-opt">(optional)</span></span><input id="e-note" maxlength="200" placeholder="e.g. Wider backboard after survey"></label>
-    <div class="mw-form__btns"><button type="button" class="btn btn--primary" data-action="staff-save">Save as new version</button><button type="button" class="btn btn--outline" data-action="pdf">Download (PDF)</button></div>
+    ${EDIT.mode === 'template'
+    ? `<p class="mw-hint">Editing ${esc(EDIT.label || 'a starting design')}. Customers who pick it get this layout, fitted to their own wall size. Their room colours and TV size are kept.</p>`
+    : `<p class="mw-hint">Editing ${esc(EDIT.label || 'a customer design')}. Saving adds a new version in the dashboard. The customer’s original is kept.</p>
+    <label class="mw-ff" for="e-note"><span>What changed? <span class="mw-opt">(optional)</span></span><input id="e-note" maxlength="200" placeholder="e.g. Wider backboard after survey"></label>`}
+    <div class="mw-form__btns"><button type="button" class="btn btn--primary" data-action="staff-save">${EDIT.mode === 'template' ? 'Save as starting design' : 'Save as new version'}</button><button type="button" class="btn btn--outline" data-action="pdf">Download (PDF)</button></div>
     <p class="mw-form__msg" id="mw-staff-msg" role="status"></p>
   </div>`
     : `<div class="mw-section" id="mw-send">
@@ -1459,22 +1447,34 @@ function select(part) {
 
 // ------------------------------------------------------------------ start
 // The finish library: last copy on this device straight away, the latest in the background.
-function useCatalogue(list) {
+function useCatalogue(list, templates) {
+  applyTemplates(templates);
+  thumbGen += 1;
   const jobs = applyCatalogue(list);
   if (jobs.length) loadPhotos(jobs, () => { swatchUrls.clear(); refresh({ panel: true }); view?.requestRender(); });
 }
 const cachedLib = cachedCatalogue();
-if (cachedLib) useCatalogue(cachedLib);
-fetchCatalogue(CFG.api).then((list) => {
-  if (!list || JSON.stringify(list) === JSON.stringify(cachedLib)) return;
-  useCatalogue(list);
+if (cachedLib) useCatalogue(cachedLib.finishes, cachedLib.templates);
+fetchCatalogue(CFG.api).then((lib) => {
+  if (!lib || JSON.stringify(lib) === JSON.stringify(cachedLib)) return;
+  useCatalogue(lib.finishes, lib.templates);
   swatchUrls.clear();
+  freshStart();
   design = normalise(design);
   refresh({ panel: true });
   view?.requestRender();
 });
 
 load();
+/** A first-time visitor starts from the starting design as edited in the dashboard (until they change anything). */
+function freshStart() {
+  if (ui.restored || EDIT || history.past.length || committed !== JSON.stringify(design)) return;
+  const first = TEMPLATES.some((t) => t.id === design.template) ? design.template : TEMPLATES[0]?.id;
+  if (!first || !TEMPLATE_DESIGNS.has(first)) return;
+  design = applyTemplate(design, first);
+  committed = JSON.stringify(design);
+}
+freshStart();
 ui.visited.add(ui.tab);
 if (EDIT) {
   ui.restored = false;
@@ -1484,20 +1484,23 @@ if (EDIT) {
     const m = e.data;
     if (!m || typeof m !== 'object') return;
     EDIT.origin = e.origin;
-    if (m.type === 'mm-studio:load' && m.design && typeof m.design === 'object') {
-      design = normalise(m.design);
+    const builtIn = typeof m.template === 'string' && TEMPLATES.concat(BUILT_IN_TEMPLATES).some((t) => t.id === m.template) ? m.template : 'blank';
+    if (m.type === 'mm-studio:load' && (m.design && typeof m.design === 'object' || m.mode === 'template')) {
+      EDIT.mode = m.mode === 'template' ? 'template' : 'enquiry';
+      design = m.design && typeof m.design === 'object' ? normalise(m.design) : applyTemplate(defaultDesign(), builtIn, { builtIn: true });
+      if (EDIT.mode === 'template') ui.tab = 'room';
       EDIT.label = String(m.label || '').slice(0, 120);
       committed = JSON.stringify(design);
       history.past = []; history.future = [];
       save();
-      ui.tab = 'review';
+      if (EDIT.mode !== 'template') ui.tab = 'review';
       ui.visited = new Set(TABS.map((t) => t.id));
       renderPanel();
       refresh();
-      toast(`Loaded ${EDIT.label || 'the customer design'}. Make your changes, then save on the Review step.`);
+      toast(`Editing ${EDIT.label || 'the customer design'}. Make your changes, then save on the Review step.`);
     } else if (m.type === 'mm-studio:saved') {
       const el = $('#mw-staff-msg');
-      if (el) el.textContent = `Saved as version ${Number(m.version) || ''} in the dashboard.`;
+      if (el) el.textContent = typeof m.message === 'string' ? m.message.slice(0, 200) : `Saved as version ${Number(m.version) || ''} in the dashboard.`;
       toast('Saved to the dashboard.');
     } else if (m.type === 'mm-studio:error') {
       const el = $('#mw-staff-msg');

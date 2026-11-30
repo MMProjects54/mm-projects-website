@@ -1,9 +1,9 @@
 // Media Wall Studio: the finishes customers can choose, from the material
 // library in the MM Projects admin dashboard. Only names, colours, photos and
 // where each is offered ever reach this page (no suppliers or costs).
-// If the library can't be reached, the built-in finishes are used.
+// Also the starting designs. If the library can't be reached, the built-ins are used.
 import { FINISHES, PAINTS, BACKBOARD_FINISHES, OFFERED, clearTextures } from './materials.js';
-import { CAB_COLOURS, WORKTOPS } from './model.js';
+import { CAB_COLOURS, WORKTOPS, TEMPLATES, BUILT_IN_TEMPLATES, TEMPLATE_DESIGNS } from './model.js';
 
 const CACHE = 'mm-media-wall:catalogue';
 const KINDS = ['wood', 'solid', 'stone', 'metal', 'paint'];
@@ -86,6 +86,31 @@ export function applyCatalogue(list) {
   return allFin.filter((f) => f.photoUrl || f.thumbUrl);
 }
 
+/**
+ * Starting designs from the dashboard: renamed, reordered, hidden, redesigned or new.
+ * A design saved there replaces the built-in layout; without one the built-in is used.
+ */
+export function applyTemplates(list) {
+  TEMPLATE_DESIGNS.clear();
+  const rows = (Array.isArray(list) ? list : []).filter((t) => t && typeof t.id === 'string' && /^[a-z0-9][a-z0-9-]{1,39}$/.test(t.id));
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  const text = (v, max) => String(v || '').replace(/[<>]/g, '').trim().slice(0, max);
+  const out = [];
+  BUILT_IN_TEMPLATES.forEach((b, i) => {
+    const r = byId.get(b.id);
+    out.push({ id: b.id, name: (r && text(r.name, 60)) || b.name, desc: r ? text(r.desc, 120) : b.desc, sort: r && Number.isFinite(r.sort) ? r.sort : (i + 1) * 10, active: r ? r.active !== false : true });
+  });
+  for (const r of rows) {
+    if (BUILT_IN_TEMPLATES.some((b) => b.id === r.id)) continue;
+    if (!r.design || typeof r.design !== 'object' || !text(r.name, 60)) continue;   // a new one needs a layout
+    out.push({ id: r.id, name: text(r.name, 60), desc: text(r.desc, 120), sort: Number.isFinite(r.sort) ? r.sort : 500, active: r.active !== false });
+  }
+  for (const r of rows) if (r.design && typeof r.design === 'object' && !Array.isArray(r.design)) TEMPLATE_DESIGNS.set(r.id, r.design);
+  let shown = out.filter((t) => t.active).sort((a, b) => a.sort - b.sort);
+  if (!shown.length) shown = BUILT_IN_TEMPLATES.map((t) => ({ ...t }));
+  TEMPLATES.splice(0, TEMPLATES.length, ...shown.map(({ id, name, desc }) => ({ id, name, desc })));
+}
+
 function loadImage(url) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -110,10 +135,10 @@ export async function loadPhotos(jobs, onReady) {
 
 /** The library last seen on this device (so the studio opens straight away). */
 export function cachedCatalogue() {
-  try { const c = JSON.parse(localStorage.getItem(CACHE)); return Array.isArray(c && c.finishes) ? c.finishes : null; } catch { return null; }
+  try { const c = JSON.parse(localStorage.getItem(CACHE)); return c && Array.isArray(c.finishes) ? { finishes: c.finishes, templates: Array.isArray(c.templates) ? c.templates : [] } : null; } catch { return null; }
 }
 
-/** Fetches the latest library. Resolves to the list, or null if unavailable. */
+/** Fetches the latest library. Resolves to { finishes, templates }, or null if unavailable. */
 export async function fetchCatalogue(api, timeout = 5000) {
   if (!api) return null;
   try {
@@ -121,7 +146,8 @@ export async function fetchCatalogue(api, timeout = 5000) {
     if (!res.ok) return null;
     const data = await res.json();
     if (!Array.isArray(data && data.finishes)) return null;
-    try { localStorage.setItem(CACHE, JSON.stringify({ finishes: data.finishes, at: Date.now() })); } catch { /* fine */ }
-    return data.finishes;
+    const lib = { finishes: data.finishes, templates: Array.isArray(data.templates) ? data.templates : [] };
+    try { localStorage.setItem(CACHE, JSON.stringify({ ...lib, at: Date.now() })); } catch { /* fine */ }
+    return lib;
   } catch { return null; }
 }

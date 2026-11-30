@@ -105,7 +105,45 @@ export const TEMPLATES = [
   { id: 'blank', name: 'Blank wall', desc: 'Start from scratch' },
 ];
 
-export function applyTemplate(design, id) {
+/** The studio's own starting designs, before any changes made in the dashboard. */
+export const BUILT_IN_TEMPLATES = TEMPLATES.map((t) => ({ ...t }));
+/** Layouts saved in the dashboard, by starting design id (set by catalogue.js). */
+export const TEMPLATE_DESIGNS = new Map();
+
+/** Moves and stretches things across the wall when its width changes (mm). */
+export function fitToWidth(d, prev, next, { items = true } = {}) {
+  if (!prev || prev === next) return;
+  const k = next / prev;
+  for (const s of d.panels) {
+    const atLeft = s.x <= 1, atRight = s.x + s.w >= prev - 1;
+    if (atLeft && atRight) { s.x = 0; s.w = next; }
+    else if (atRight) s.x = Math.max(0, next - s.w);
+    else if (!atLeft) s.x = Math.round(((s.x + s.w / 2) * k - s.w / 2) / 10) * 10;
+  }
+  for (const u of d.shelving) {
+    if (u.x + u.w >= prev - 1 && u.x > 1) u.x = Math.max(0, next - u.w);
+    else if (u.x > 1) u.x = Math.round(((u.x + u.w / 2) * k - u.w / 2) / 10) * 10;
+  }
+  d.cabinets.offsetX = Math.round((d.cabinets.offsetX * k) / 10) * 10;
+  if (d.cabinets.span === 'custom' && d.cabinets.w >= prev - 1) d.cabinets.w = next;
+  if (items) for (const it of d.room.items) it.x = Math.max(0, Math.round(((it.x + it.w / 2) * k - it.w / 2) / 10) * 10);
+  d.tv.offsetX = Math.round((d.tv.offsetX * k) / 10) * 10;
+  d.backboard.offsetX = Math.round((d.backboard.offsetX * k) / 10) * 10;
+  if (d.fireplace) d.fireplace.offsetX = Math.round((d.fireplace.offsetX * k) / 10) * 10;
+}
+
+/** A starting design saved in the dashboard, fitted to this customer's wall (their room and TV size are kept). */
+function fromSaved(design, saved, id) {
+  const s = normalise(JSON.parse(JSON.stringify(saved)));
+  const d = { ...s, room: { ...s.room, width: design.room.width, height: design.room.height, depth: design.room.depth, approx: design.room.approx, items: design.room.items.map((it) => ({ ...it })), wall: design.room.wall, floor: design.room.floor, skirting: design.room.skirting }, template: id };
+  if (s.tv.on && design.tv) Object.assign(d.tv, { size: design.tv.size, custom: design.tv.custom, w: design.tv.w, h: design.tv.h });
+  fitToWidth(d, s.room.width, design.room.width, { items: false });
+  return normalise(d);
+}
+
+export function applyTemplate(design, id, { builtIn = false } = {}) {
+  const saved = !builtIn && TEMPLATE_DESIGNS.get(id);
+  if (saved) return fromSaved(design, saved, id);
   const base = defaultDesign();
   const d = { ...base, room: design.room, tv: { ...base.tv, size: design.tv.size, custom: design.tv.custom, w: design.tv.w, h: design.tv.h, on: id === 'blank' ? design.tv.on : true }, template: id };
   const W = design.room.width, H = design.room.height;
@@ -356,7 +394,7 @@ export function normalise(input) {
     hearth: Boolean(f.hearth),
     surround: ['black', 'none'].includes(f.surround) ? f.surround : 'black',
   };
-  d.template = TEMPLATES.some((t) => t.id === input.template) ? input.template : input.template === 'custom' ? 'custom' : 'signature';
+  d.template = typeof input.template === 'string' && /^[a-z0-9][a-z0-9-]{1,39}$/.test(input.template) ? input.template : 'signature';
   return d;
 }
 
