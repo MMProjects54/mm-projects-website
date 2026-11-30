@@ -1,11 +1,17 @@
 // Media Wall Studio: the live front elevation.
 // A flat, straight-on, to-scale drawing of the wall (SVG, in millimetres).
 // Redrawn instantly on every change; crisp at any size and easy to export later.
-import { layout, unitCount } from './model.js';
-import { oakFloor, plaster } from './textures.js';
+import { layout, unitCount, WALL_COLOURS, FLOORS } from './model.js';
+import { oakFloor, plaster, floorTexture } from './textures.js';
 import { textureFor, profileById, paintById, PAINTS } from './materials.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+// Warm-white light colours used in the drawing, and what they become for natural or cool white.
+const WARM = ['#ffbe72', '#ffd9a8', '#ffcf94', '#ffc07a', '#ffd6a0', '#ffc98a', '#ffe2b8'];
+const TEMPS = {
+  natural: WARM.map((c, i) => [c, ['#ffe4c2', '#fff0dc', '#ffeacc', '#ffe2bd', '#ffeccf', '#ffe5c4', '#fff3e2'][i]]),
+  cool: WARM.map((c, i) => [c, ['#dfeaff', '#eef4ff', '#e4edff', '#d9e6ff', '#e8f0ff', '#dde8ff', '#f2f6ff'][i]]),
+};
 const r1 = (n) => Math.round(n * 10) / 10;
 
 export function webglAvailable() {
@@ -32,6 +38,7 @@ export class WallView {
     const wood = oakFloor(window.innerWidth > 760 ? 2 : 1);
     const pl = plaster();
     this.urls = { wood: wood.map.toDataURL('image/jpeg', 0.85), plaster: pl.map.toDataURL('image/jpeg', 0.85) };
+    this.floorTex = {};
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -96,9 +103,13 @@ export class WallView {
     const board = p.backboard ? this.backboard(d, p.backboard, Y, q, extra, evening) : null;
     const shelves = p.shelving.map((u, i) => this.shelfUnit(d, u, i, Y, q, extra, evening));
     const cab = p.cabinet ? this.cabinets(d, p, Y, q, extra, evening) : null;
+    const wallHex = (WALL_COLOURS.find((c) => c.id === d.room.wall) || WALL_COLOURS[0]).hex;
+    const floor = FLOORS.find((f) => f.id === d.room.floor) || FLOORS[0];
+    this.host.style.background = wallHex;
+    const sconces = this.wallLightSpots(d, p);
     let out = `<defs>
   <pattern id="mw-plaster" patternUnits="userSpaceOnUse" width="700" height="700"><image href="${this.urls.plaster}" width="700" height="700" preserveAspectRatio="none"/></pattern>
-  <pattern id="mw-wood" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>
+  ${this.floorPattern(floor, H)}
   <linearGradient id="mw-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e2dc"/><stop offset="1" stop-color="#dcd7cf"/></linearGradient>
   <linearGradient id="mw-wallshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.07"/><stop offset="0.25" stop-color="#000" stop-opacity="0"/><stop offset="0.85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.05"/></linearGradient>
   <linearGradient id="mw-corner-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
@@ -119,6 +130,7 @@ export class WallView {
   <linearGradient id="g-capl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.32"/><stop offset="0.45" stop-color="#000" stop-opacity="0.08"/><stop offset="0.75" stop-color="#fff" stop-opacity="0.1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-capr" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.38"/><stop offset="0.45" stop-color="#000" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="g-up" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffcf94" stop-opacity="0.9"/><stop offset="0.4" stop-color="#ffc07a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-down" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf94" stop-opacity="0.95"/><stop offset="0.35" stop-color="#ffc07a" stop-opacity="0.45"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></linearGradient>
   <filter id="mw-edge" x="-10%" y="-5%" width="120%" height="110%"><feDropShadow dx="6" dy="4" stdDeviation="7" flood-color="#21180f" flood-opacity="0.3"/></filter>
   <filter id="mw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
@@ -127,20 +139,21 @@ export class WallView {
 </defs>
 <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="url(#mw-bg)"/>
 <g class="mw-wall">
-  <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 4 + 5000}" fill="#f7f6f3"/>
+  <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 4 + 5000}" fill="${wallHex}"/>
   <rect x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 4 + 5000}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.35"/>
 </g>
 <g class="mw-floor">
-  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="#cdb497"/>
-  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="url(#mw-wood)" style="mix-blend-mode:multiply" opacity="0.6"/>
+  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="${floor.base}"/>
+  <rect x="${big.x}" y="${H}" width="${big.w}" height="${floorH}" fill="url(#mw-floortex)" style="mix-blend-mode:multiply" opacity="${floor.tex === 'wood' ? 0.6 : 0.8}"/>
   <rect x="${big.x}" y="${H}" width="${big.w}" height="${Math.max(180, H * 0.1)}" fill="url(#mw-floorshade)"/>
 </g>
-${this.skirting(d, Y)}
+${this.skirting(d, Y, wallHex)}
 ${panels}
 ${items}
 ${shelves.map((x) => x.face).join('')}
 ${cab ? cab.face : ''}
-${board ? board.face : ''}`;
+${board ? board.face : ''}
+${sconces.map((c) => `<g data-part="lighting"><rect x="${r1(c.x - 45)}" y="${r1(Y(c.y) - 40)}" width="90" height="80" rx="8" fill="#b08d5e"/><rect x="${r1(c.x - 30)}" y="${r1(Y(c.y) - 170)}" width="60" height="340" rx="30" fill="#c9a774" filter="url(#mw-shadow-sm)"/><rect x="${r1(c.x - 30)}" y="${r1(Y(c.y) - 170)}" width="18" height="340" rx="9" fill="#fff" opacity="0.25"/></g>`).join('')}`;
     // parts in front of the wall
     if (p.soundbar) {
       const r = p.soundbar;
@@ -150,19 +163,38 @@ ${board ? board.face : ''}`;
     }
     if (p.tv) out += this.tv(d, p.tv, Y, evening);
     if (evening) {
-      out += `<rect class="mw-night" x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="#0d0907" opacity="0.66" pointer-events="none"/>`;
-      const n = Math.max(2, Math.min(5, Math.round(W / 1200)));
-      out += '<g clip-path="url(#mw-wallclip)" pointer-events="none">';
-      for (let i = 0; i < n; i++) {
-        const x = (W * (i + 0.5)) / n;
-        out += `<ellipse cx="${r1(x)}" cy="${r1(-H * 0.05)}" rx="${r1(Math.min(W / n, 1500) * 0.62)}" ry="${r1(H * 0.85)}" fill="url(#mw-wash)"/>`;
+      const Li = d.lighting;
+      out += `<rect class="mw-night" x="${big.x}" y="${-H * 3 - 5000}" width="${big.w}" height="${H * 6 + 10000}" fill="#0d0907" opacity="${Li.on ? 0.66 : 0.8}" pointer-events="none"/>`;
+      if (Li.on) {
+        let lights = '';
+        const wallW = { x: big.x, w: big.w };
+        if (Li.downlights) {
+          const n = Math.max(2, Math.min(5, Math.round(W / 1200)));
+          for (let i = 0; i < n; i++) {
+            const x = (W * (i + 0.5)) / n;
+            lights += `<ellipse cx="${r1(x)}" cy="${r1(-H * 0.05)}" rx="${r1(Math.min(W / n, 1500) * 0.62)}" ry="${r1(H * 0.85)}" fill="url(#mw-wash)"/>`;
+          }
+        }
+        if (Li.cove) lights += `<rect x="${wallW.x}" y="0" width="${wallW.w}" height="${r1(H * 0.32)}" fill="url(#g-down)" opacity="0.8"/><rect x="${wallW.x}" y="-6" width="${wallW.w}" height="24" fill="#ffe2b8" filter="url(#mw-glow-tight)"/>`;
+        if (Li.aboveCab && p.cabinet) {
+          const c = p.cabinet, t = Y(c.y + c.h + (p.worktop ? p.worktop.h : 0));
+          lights += `<rect x="${r1(c.x + 40)}" y="${r1(t - 320)}" width="${r1(c.w - 80)}" height="320" fill="url(#g-up)" filter="url(#mw-glow-tight)"/>`;
+        }
+        for (const c of sconces) {
+          const cy = Y(c.y);
+          lights += `<path d="M${r1(c.x - 40)} ${r1(cy - 170)}L${r1(c.x - 260)} ${r1(cy - 900)}H${r1(c.x + 260)}L${r1(c.x + 40)} ${r1(cy - 170)}Z" fill="url(#g-up)" filter="url(#mw-glow)"/><path d="M${r1(c.x - 40)} ${r1(cy + 170)}L${r1(c.x - 260)} ${r1(cy + 900)}H${r1(c.x + 260)}L${r1(c.x + 40)} ${r1(cy + 170)}Z" fill="url(#g-down)" filter="url(#mw-glow)"/><rect x="${r1(c.x - 30)}" y="${r1(cy - 170)}" width="60" height="340" rx="30" fill="#ffe2b8" opacity="0.5"/>`;
+        }
+        lights = `<g clip-path="url(#mw-wallclip)">${lights}</g>`;
+        if (board) lights += board.night;
+        if (cab) lights += cab.night;
+        lights += shelves.map((x) => x.night).join('');
+        out += `<g class="mw-lights" pointer-events="none" opacity="${(0.35 + Li.brightness / 100 * 0.65).toFixed(2)}">${lights}</g>`;
       }
-      out += '</g>';
-        if (board) out += board.night;
-        if (cab) out += cab.night;
-        out += shelves.map((x) => x.night).join('');
       if (p.tv && d.tv.screen) out += this.screen(p.tv, Y, 0.9);
     }
+    // light colour (the drawing uses warm white; swap for natural or cool)
+    const tint = TEMPS[d.lighting.temp];
+    if (tint) for (const [from, to] of tint) out = out.split(from).join(to);
     this.svg.innerHTML = out.replace('__EXTRA__', extra.join(''));
     this.onRender(this);
     this.host.dispatchEvent(new CustomEvent('refined'));
@@ -397,13 +429,38 @@ ${board ? board.face : ''}`;
     return { face, night };
   }
 
-  skirting(d, Y) {
+  floorPattern(floor, H) {
+    if (floor.tex === 'wood') return `<pattern id="mw-floortex" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>`;
+    if (!this.floorTex[floor.tex]) {
+      const t = floorTexture(floor.tex);
+      this.floorTex[floor.tex] = { url: t.canvas.toDataURL('image/jpeg', 0.85), w: t.w, h: t.h };
+    }
+    const t = this.floorTex[floor.tex];
+    return `<pattern id="mw-floortex" patternUnits="userSpaceOnUse" width="${t.w}" height="${t.h}" y="${H}"><image href="${t.url}" width="${t.w}" height="${t.h}" preserveAspectRatio="none"/></pattern>`;
+  }
+
+  /** Decorative wall lights either side of the TV area. */
+  wallLightSpots(d, p) {
+    if (!d.lighting.wallLights) return [];
+    const W = d.room.width;
+    const ref = p.backboard || p.tv || { x: W / 2 - 800, w: 1600 };
+    let xs = [ref.x - 260, ref.x + ref.w + 260];
+    xs = xs.map((x) => {
+      for (const u of p.shelving) if (x > u.x - 120 && x < u.x + u.w + 120) x = x < u.x + u.w / 2 ? u.x - 150 : u.x + u.w + 150;
+      return x;
+    }).filter((x) => x > 120 && x < W - 120);
+    return xs.map((x) => ({ x, y: 1700 }));
+  }
+
+  skirting(d, Y, wallHex) {
+    if (d.room.skirting === 'none') return '';
+    const fill = d.room.skirting === 'wall' ? wallHex : '#f2eee8';
     const W = this.vb.x + this.vb.w + 10000;
     const h = 120;
     const doors = d.room.items.filter((it) => it.type === 'door').map((it) => [it.x - 70, it.x + it.w + 70]).sort((a, b) => a[0] - b[0]);
     let x0 = this.vb.x - 10000, out = '';
     for (const [a, b] of [...doors, [W, W]]) {
-      if (a - x0 > 5) out += `<rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="${h}" fill="#f2eee8"/><rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="6" fill="#fff" opacity="0.7"/><rect x="${r1(x0)}" y="${Y(h) + 6}" width="${r1(a - x0)}" height="3" fill="#000" opacity="0.06"/>`;
+      if (a - x0 > 5) out += `<rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="${h}" fill="${fill}"/><rect x="${r1(x0)}" y="${Y(h)}" width="${r1(a - x0)}" height="6" fill="#fff" opacity="0.7"/><rect x="${r1(x0)}" y="${Y(h) + 6}" width="${r1(a - x0)}" height="3" fill="#000" opacity="0.06"/>`;
       x0 = Math.max(x0, b);
     }
     return `<g class="mw-skirting">${out}</g>`;

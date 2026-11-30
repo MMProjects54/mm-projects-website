@@ -33,7 +33,7 @@ export const CABLE_OPTIONS = [
 export function defaultDesign() {
   return {
     v: VERSION,
-    room: { ...TYPICAL_ROOM, approx: true, items: [] },
+    room: { ...TYPICAL_ROOM, approx: true, items: [], wall: 'white', floor: 'oak', skirting: 'white' },
     tv: {
       on: true,
       size: 65,
@@ -85,8 +85,31 @@ export function defaultDesign() {
     },
     shelving: [],
     styling: true,
+    lighting: { on: true, temp: 'warm', brightness: 80, downlights: true, cove: false, wallLights: false, aboveCab: false },
   };
 }
+
+export const WALL_COLOURS = [
+  { id: 'white', name: 'White', hex: '#f7f6f3' },
+  { id: 'warm-white', name: 'Warm white', hex: '#f1ebe1' },
+  { id: 'soft-grey', name: 'Soft grey', hex: '#dddbd6' },
+  { id: 'greige', name: 'Greige', hex: '#d2c9bc' },
+  { id: 'sage', name: 'Sage', hex: '#c3cabb' },
+  { id: 'pale-blue', name: 'Pale blue', hex: '#d3dce1' },
+  { id: 'taupe', name: 'Taupe', hex: '#b9ad9f' },
+  { id: 'deep-green', name: 'Deep green', hex: '#3f4b42' },
+  { id: 'charcoal', name: 'Charcoal', hex: '#3a3b3c' },
+];
+export const FLOORS = [
+  { id: 'oak', name: 'Oak boards', base: '#cdb497', tex: 'wood' },
+  { id: 'light-oak', name: 'Light oak laminate', base: '#e2d0b6', tex: 'wood' },
+  { id: 'dark-wood', name: 'Dark timber', base: '#86664c', tex: 'wood' },
+  { id: 'grey-lvt', name: 'Grey LVT', base: '#bab5ae', tex: 'wood' },
+  { id: 'herringbone', name: 'Herringbone', base: '#caa985', tex: 'herringbone' },
+  { id: 'carpet', name: 'Carpet', base: '#beb5a9', tex: 'carpet' },
+  { id: 'tiles', name: 'Stone tiles', base: '#d5d0c7', tex: 'tiles' },
+];
+export const LIGHT_TEMPS = [['warm', 'Warm white', '2700\u20133000K'], ['natural', 'Natural white', 'About 4000K'], ['cool', 'Cool white', 'About 6000K']];
 
 /** Cabinet colours: paints plus wood finishes (ids from materials.js). */
 export const CAB_COLOURS = ['cashmere', 'taupe', 'warm-white', 'cream', 'stone-grey', 'anthracite', 'black', 'sage', 'oak', 'walnut', 'dark-walnut'];
@@ -140,6 +163,9 @@ export function normalise(input) {
   d.room.height = Math.round(clamp(num(r.height, d.room.height), ...LIMITS.height));
   d.room.depth = Math.round(clamp(num(r.depth, d.room.depth), ...LIMITS.depth));
   d.room.approx = Boolean(r.approx);
+  d.room.wall = WALL_COLOURS.some((c) => c.id === r.wall) ? r.wall : 'white';
+  d.room.floor = FLOORS.some((f) => f.id === r.floor) ? r.floor : 'oak';
+  d.room.skirting = ['white', 'wall', 'none'].includes(r.skirting) ? r.skirting : 'white';
   d.room.items = (Array.isArray(r.items) ? r.items : []).slice(0, 12)
     .filter((it) => it && ITEM_TYPES[it.type])
     .map((it, i) => {
@@ -239,6 +265,16 @@ export function normalise(input) {
     led: u.led !== false,
   }));
   d.styling = input.styling !== false;
+  const li = input.lighting || {};
+  d.lighting = {
+    on: li.on !== false,
+    temp: LIGHT_TEMPS.some(([k]) => k === li.temp) ? li.temp : 'warm',
+    brightness: Math.round(clamp(num(li.brightness, 80), 20, 100)),
+    downlights: li.downlights !== false,
+    cove: Boolean(li.cove),
+    wallLights: Boolean(li.wallLights),
+    aboveCab: Boolean(li.aboveCab),
+  };
   return d;
 }
 
@@ -438,6 +474,10 @@ export function summary(d) {
     lines.push([p.shelving.length > 1 ? `Shelving ${i + 1}` : 'Shelving', `${t}, ${u.w} mm wide, ${u.ref.shelves} shelves, ${colourName(u.ref.colour)}, ${u.ref.toCeiling ? 'to the ceiling' : `${Math.round(u.h)} mm tall`}${u.onCab ? ', on the cabinets' : ''}${u.ref.led ? ', lit' : ''}`]);
   });
   else lines.push(['Shelving', 'None']);
+  const Li = d.lighting;
+  const lights = [p.backboard && d.backboard.led && 'behind the backboard', p.cabinet && d.cabinets.led && 'under the cabinets', p.cabinet && Li.aboveCab && 'above the cabinets', p.shelving.some((u) => u.ref.led) && 'in the shelves', Li.downlights && 'ceiling downlights', Li.cove && 'ceiling edge (cove)', Li.wallLights && 'wall lights'].filter(Boolean);
+  lines.push(['Lighting', lights.length ? `${LIGHT_TEMPS.find(([k]) => k === Li.temp)[1]}: ${lights.join(', ')}` : 'None']);
+  lines.push(['Room', `${WALL_COLOURS.find((c) => c.id === d.room.wall).name} walls, ${FLOORS.find((f) => f.id === d.room.floor).name.toLowerCase()} floor, ${d.room.skirting === 'none' ? 'no skirting' : d.room.skirting === 'wall' ? 'skirting painted to match' : 'white skirting'}`]);
   return lines;
 }
 

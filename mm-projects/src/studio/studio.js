@@ -1,5 +1,5 @@
 // Media Wall Studio: the page controller (steps, options, preview controls, saving).
-import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount } from './model.js';
+import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount, WALL_COLOURS, FLOORS, LIGHT_TEMPS } from './model.js';
 import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch } from './materials.js';
 import { WallView, webglAvailable } from './scene.js';
 import { dimensionsSvg } from './dimensions.js';
@@ -86,9 +86,9 @@ const TABS = [
   { id: 'cabinets', label: 'Cabinets', title: 'Cabinets', lead: 'Storage under the TV for your media boxes, made to fit your wall.' },
   { id: 'panels', label: 'Wall Panels', title: 'Wall panels', lead: 'Add texture across the whole wall or just parts of it. Mix finishes if you like.' },
   { id: 'shelving', label: 'Shelving', title: 'Shelving', lead: 'Tall shelves or display units beside the TV. Great for books, plants and lighting.' },
-  { id: 'lighting', label: 'Lighting', soon: true, lead: 'The finishing touch that makes a media wall glow.', items: ['LED behind the backboard, under and over cabinets', 'Shelf, niche and ceiling lighting', 'Warm, natural or cool white', 'Brightness, and compare on and off'] },
+  { id: 'lighting', label: 'Lighting', title: 'Lighting', lead: 'Lighting is what makes a media wall glow. The preview switches to evening so you can see it.' },
   { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
-  { id: 'finishes', label: 'Room Finishes', soon: true, lead: 'Make the room look like yours.', items: ['Wall and ceiling colour', 'Carpet, laminate, LVT, timber, herringbone or tiles', 'Skirting boards'] },
+  { id: 'finishes', label: 'Room Finishes', title: 'Room finishes', lead: 'Match the walls and floor to your room, so you can picture it at home.' },
   { id: 'review', label: 'Review & Enquiry', title: 'Your design', lead: 'Check everything looks right. You can go back and change anything.' },
 ];
 
@@ -528,6 +528,66 @@ function shelvingPanel() {
   </div>`;
 }
 
+const tempArt = { warm: '#ffc98a', natural: '#ffeccf', cool: '#dde8ff' };
+
+function lightingPanel() {
+  const Li = design.lighting;
+  const L = layout(normalise(design));
+  const shelvesLit = design.shelving.length && design.shelving.every((u) => u.led);
+  const row = (path, text, hint, checked) => `<label class="mw-switch mw-switch--row"><input type="checkbox" role="switch" data-bool="${path}"${checked ? ' checked' : ''}><span class="mw-switch__track" aria-hidden="true"></span><span><span class="mw-switch__text">${text}</span>${hint ? `<span class="mw-switch__hint">${hint}</span>` : ''}</span></label>`;
+  const feature = [
+    L.backboard && row('backboard.led', 'Behind the backboard', 'A soft halo around the TV', design.backboard.led),
+    L.cabinet && row('cabinets.led', design.cabinets.type === 'floating' ? 'Under the cabinets' : 'Along the plinth', 'Makes the cabinets look like they float', design.cabinets.led),
+    L.cabinet && row('lighting.aboveCab', 'Above the cabinets', 'Washes the wall just above the top', Li.aboveCab),
+    design.shelving.length && row('_shelves', 'Shelf lighting', 'Lights up each shelf', shelvesLit),
+  ].filter(Boolean).join('');
+  return `<div class="mw-section">
+    ${cards('lighting.on', [[true, 'Lights on', ill('<circle cx="32" cy="18" r="9" fill="#ffc98a"/><circle cx="32" cy="18" r="15" fill="#ffc98a" opacity=".3"/>')], [false, 'Lights off', ill('<circle cx="32" cy="18" r="9" class="mw-ill__fill"/>')]], 'Compare', 'mw-cards--2')}
+  </div>
+  <div class="mw-section">
+    ${cards('lighting.temp', LIGHT_TEMPS.map(([k, t, n]) => [k, t, ill(`<circle cx="32" cy="18" r="11" fill="${tempArt[k]}"/><circle cx="32" cy="18" r="16" fill="${tempArt[k]}" opacity=".35"/>`), n]), 'Light colour', 'mw-cards--3')}
+    ${dim({ path: 'lighting.brightness', label: 'Brightness', min: 20, max: 100, step: 5, unit: '%' })}
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">On your wall</h3>
+    ${feature ? `<div class="mw-switches">${feature}</div>` : '<p class="mw-hint">Add a backboard, cabinets or shelving to light them up.</p>'}
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">In the room</h3>
+    <div class="mw-switches">
+      ${row('lighting.downlights', 'Ceiling downlights', 'Pools of light washing down the wall', Li.downlights)}
+      ${row('lighting.cove', 'Ceiling edge lighting', 'A hidden LED strip along the top of the wall', Li.cove)}
+      ${row('lighting.wallLights', 'Wall lights', 'A pair of up-and-down lights either side', Li.wallLights)}
+    </div>
+  </div>`;
+}
+
+const floorSwatch = {
+  wood: 'repeating-linear-gradient(180deg, rgba(0,0,0,.12) 0 1px, transparent 1px 16px), repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 2px, transparent 2px 9px)',
+  herringbone: 'repeating-linear-gradient(45deg, rgba(0,0,0,.18) 0 1px, transparent 1px 12px), repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 1px, transparent 1px 24px)',
+  carpet: 'radial-gradient(rgba(255,255,255,.18) 1px, transparent 1.5px) 0 0 / 4px 4px',
+  tiles: 'linear-gradient(90deg, rgba(0,0,0,.25) 0 1.5px, transparent 1.5px) 0 0 / 48px 100%, linear-gradient(rgba(0,0,0,.25) 0 1.5px, transparent 1.5px) 0 0 / 100% 48px',
+};
+
+function finishesPanel() {
+  const r = design.room;
+  return `<div class="mw-section">
+    <h3 class="mw-h3">Wall colour</h3>
+    <div class="mw-swatches mw-swatches--round" role="radiogroup" aria-label="Wall colour">
+      ${WALL_COLOURS.map((c) => `<button type="button" role="radio" aria-checked="${r.wall === c.id}" class="mw-sw${r.wall === c.id ? ' is-on' : ''}" data-set="room.wall" data-value="${c.id}"><span class="mw-sw__img" style="background:${c.hex}"></span><span class="mw-sw__name">${esc(c.name)}</span></button>`).join('')}
+    </div>
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">Flooring</h3>
+    <div class="mw-swatches" role="radiogroup" aria-label="Flooring">
+      ${FLOORS.map((f) => `<button type="button" role="radio" aria-checked="${r.floor === f.id}" class="mw-sw${r.floor === f.id ? ' is-on' : ''}" data-set="room.floor" data-value="${f.id}"><span class="mw-sw__img" style="background:${floorSwatch[f.tex]}, ${f.base}"></span><span class="mw-sw__name">${esc(f.name)}</span></button>`).join('')}
+    </div>
+  </div>
+  <div class="mw-section">
+    ${cards('room.skirting', [['white', 'White', ''], ['wall', 'Same as walls', ''], ['none', 'None', '']], 'Skirting boards', 'mw-cards--3 mw-cards--text')}
+  </div>`;
+}
+
 function reviewPanel() {
   const d = normalise(design);
   return `<div class="mw-section">
@@ -569,7 +629,7 @@ function renderTabs() {
   if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2, behavior: 'smooth' });
 }
 
-const RESETTABLE = ['room', 'tv', 'backboard', 'cabinets', 'panels', 'shelving'];
+const RESETTABLE = ['room', 'tv', 'backboard', 'cabinets', 'panels', 'shelving', 'lighting', 'finishes'];
 
 function renderPanel() {
   const tab = TABS.find((t) => t.id === ui.tab) || TABS[0];
@@ -581,7 +641,7 @@ function renderPanel() {
     <div class="mw-head__row"><h2 class="mw-h">${esc(tab.title || tab.label)}</h2>${RESETTABLE.includes(tab.id) ? `<button type="button" class="mw-pill-btn mw-pill-btn--quiet" data-action="reset-section">${icon('reset', 14)}Reset</button>` : ''}</div>
     ${tab.soon ? '' : `<p class="mw-lead">${esc(tab.lead)}</p>`}
   </div>`;
-  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, cabinets: cabinetsPanel, panels: panelsPanel, shelving: shelvingPanel, review: reviewPanel }[tab.id]();
+  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, cabinets: cabinetsPanel, panels: panelsPanel, shelving: shelvingPanel, lighting: lightingPanel, finishes: finishesPanel, review: reviewPanel }[tab.id]();
   body.innerHTML = restore + head + content;
   fillSwatches();
   body.setAttribute('aria-labelledby', `tab-${tab.id}`);
@@ -647,6 +707,13 @@ function goTab(id) {
   save();
   renderPanel();
   refreshChrome();
+  if (id === 'lighting' && ui.light !== 'evening') {
+    ui.light = 'evening';
+    view?.setLight('evening');
+    save();
+    refreshChrome();
+    toast('Switched to evening so you can see the lighting.');
+  }
   if (isPhone()) revealStep();
   else { $('#mw-body').scrollTop = 0; if (window.scrollY !== y) window.scrollTo(0, y); }
 }
@@ -664,13 +731,19 @@ function resetSection(id) {
   const fresh = defaultDesign();
   if (id === 'room') {
     const prev = design.room.width;
-    design.room = { ...fresh.room, items: [] };
+    design.room = { ...fresh.room, items: [], wall: design.room.wall, floor: design.room.floor, skirting: design.room.skirting };
     rescaleWidth(prev, design.room.width);
   } else if (id === 'tv') design.tv = fresh.tv;
   else if (id === 'backboard') design.backboard = fresh.backboard;
   else if (id === 'panels') design.panels = [{ ...fresh.panels[0], w: design.room.width, h: design.room.height }];
   else if (id === 'cabinets') design.cabinets = fresh.cabinets;
   else if (id === 'shelving') design.shelving = [];
+  else if (id === 'lighting') {
+    design.lighting = fresh.lighting;
+    design.backboard.led = true;
+    design.cabinets.led = true;
+    for (const u of design.shelving) u.led = true;
+  } else if (id === 'finishes') Object.assign(design.room, { wall: fresh.room.wall, floor: fresh.room.floor, skirting: fresh.room.skirting });
   commit();
   renderPanelKeepScroll();
   toast(`${TABS.find((t) => t.id === id).label} reset to our suggestion.`, true);
@@ -700,6 +773,12 @@ panel.addEventListener('input', (e) => {
 
 panel.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.bool === '_shelves') {
+    for (const u of design.shelving) u.led = el.checked;
+    commit();
+    renderPanelKeepScroll();
+    return;
+  }
   if (el.dataset.bool) {
     setPath(design, el.dataset.bool, el.checked);
     if (el.dataset.bool === 'tv.custom' && el.checked) {
@@ -968,6 +1047,8 @@ function select(part) {
     if (ui.tab !== 'tv') goTab('tv');
   } else if (part === 'backboard') {
     if (ui.tab !== 'backboard') goTab('backboard');
+  } else if (part === 'lighting') {
+    if (ui.tab !== 'lighting') goTab('lighting');
   } else if (part === 'cabinets') {
     if (ui.tab !== 'cabinets') goTab('cabinets');
   } else if (part.startsWith('shelf:')) {

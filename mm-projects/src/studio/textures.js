@@ -243,3 +243,59 @@ export function windowView() {
   g.fillRect(0, 0, 256, 256);
   return toTexture(c, { aniso: 1 });
 }
+
+/** Floor textures seen edge-on in the front view. Returns a canvas covering w x h mm. */
+export function floorTexture(kind) {
+  const { noise, fbm } = makeNoise(kind.length * 11);
+  const c = document.createElement('canvas');
+  if (kind === 'carpet') {
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const img = g.createImageData(256, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const v = 200 + (noise(x / 1.5, y / 1.5, 170) - 0.5) * 70 + (fbm(x / 40, y / 40, 3, 6) - 0.5) * 30;
+      const i = (y * 256 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return { canvas: c, w: 300, h: 300 };
+  }
+  if (kind === 'tiles') {
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    const img = g.createImageData(512, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 512; x++) {
+      const v = 228 + (fbm(x / 60, y / 30, 4, 8) - 0.5) * 28;
+      const i = (y * 512 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    g.fillStyle = 'rgba(60,55,50,0.55)';
+    g.fillRect(0, 0, 512, 2);
+    g.fillRect(0, 0, 2, 128);
+    g.fillRect(256, 0, 2, 128);
+    return { canvas: c, w: 1200, h: 300 };
+  }
+  if (kind === 'herringbone') {
+    c.width = 512; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#d6d6d6';
+    g.fillRect(0, 0, 512, 256);
+    const L = 128, T = 32;
+    for (let row = -2; row < 6; row++) for (let col = -2; col < 10; col++) {
+      const x = col * 64, y = row * 64 + (col % 2) * 32;
+      const tone = 190 + ((row * 7 + col * 13) % 5) * 12;
+      g.save();
+      g.translate(x, y);
+      g.rotate(col % 2 ? -Math.PI / 4 : Math.PI / 4);
+      g.fillStyle = `rgb(${tone},${tone},${tone})`;
+      g.fillRect(0, 0, L, T);
+      g.strokeStyle = 'rgba(40,30,20,0.45)';
+      g.lineWidth = 1.5;
+      g.strokeRect(0, 0, L, T);
+      g.restore();
+    }
+    return { canvas: c, w: 800, h: 400 };
+  }
+  return null;
+}
