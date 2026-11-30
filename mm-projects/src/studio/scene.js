@@ -1,9 +1,9 @@
 // Media Wall Studio: the live front elevation.
 // A flat, straight-on, to-scale drawing of the wall (SVG, in millimetres).
 // Redrawn instantly on every change; crisp at any size and easy to export later.
-import { layout } from './model.js';
+import { layout, unitCount } from './model.js';
 import { oakFloor, plaster } from './textures.js';
-import { textureFor, profileById, paintById } from './materials.js';
+import { textureFor, profileById, paintById, PAINTS } from './materials.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -94,6 +94,8 @@ export class WallView {
     const extra = []; // per-part defs (texture and profile patterns)
     const panels = p.panels.map((sec, i) => this.panel(sec, i, Y, q, extra, evening)).join('');
     const board = p.backboard ? this.backboard(d, p.backboard, Y, q, extra, evening) : null;
+    const shelves = p.shelving.map((u, i) => this.shelfUnit(d, u, i, Y, q, extra, evening));
+    const cab = p.cabinet ? this.cabinets(d, p, Y, q, extra, evening) : null;
     let out = `<defs>
   <pattern id="mw-plaster" patternUnits="userSpaceOnUse" width="700" height="700"><image href="${this.urls.plaster}" width="700" height="700" preserveAspectRatio="none"/></pattern>
   <pattern id="mw-wood" patternUnits="userSpaceOnUse" width="2400" height="300" y="${H}"><image href="${this.urls.wood}" width="2400" height="300" preserveAspectRatio="none"/></pattern>
@@ -114,6 +116,10 @@ export class WallView {
   <linearGradient id="g-concave" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.26"/><stop offset="0.08" stop-color="#000" stop-opacity="0.06"/><stop offset="0.38" stop-color="#000" stop-opacity="0.26"/><stop offset="0.75" stop-color="#000" stop-opacity="0.06"/><stop offset="0.96" stop-color="#fff" stop-opacity="0.18"/><stop offset="1" stop-color="#fff" stop-opacity="0.3"/></linearGradient>
   <linearGradient id="g-rib" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.14"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.14"/></linearGradient>
   <linearGradient id="g-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.09"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.07"/></linearGradient>
+  <linearGradient id="g-capl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.32"/><stop offset="0.45" stop-color="#000" stop-opacity="0.08"/><stop offset="0.75" stop-color="#fff" stop-opacity="0.1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="g-capr" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.38"/><stop offset="0.45" stop-color="#000" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="g-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+  <linearGradient id="g-down" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf94" stop-opacity="0.95"/><stop offset="0.35" stop-color="#ffc07a" stop-opacity="0.45"/><stop offset="1" stop-color="#ffc07a" stop-opacity="0"/></linearGradient>
   <filter id="mw-edge" x="-10%" y="-5%" width="120%" height="110%"><feDropShadow dx="6" dy="4" stdDeviation="7" flood-color="#21180f" flood-opacity="0.3"/></filter>
   <filter id="mw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
   <filter id="mw-glow-tight" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
@@ -132,6 +138,8 @@ export class WallView {
 ${this.skirting(d, Y)}
 ${panels}
 ${items}
+${shelves.map((x) => x.face).join('')}
+${cab ? cab.face : ''}
 ${board ? board.face : ''}`;
     // parts in front of the wall
     if (p.soundbar) {
@@ -151,6 +159,8 @@ ${board ? board.face : ''}`;
       }
       out += '</g>';
         if (board) out += board.night;
+        if (cab) out += cab.night;
+        out += shelves.map((x) => x.night).join('');
       if (p.tv && d.tv.screen) out += this.screen(p.tv, Y, 0.9);
     }
     this.svg.innerHTML = out.replace('__EXTRA__', extra.join(''));
@@ -199,6 +209,168 @@ ${board ? board.face : ''}`;
     out += rect('url(#mw-wallshade)');
     const edge = prof.depth > 6 ? ' filter="url(#mw-edge)"' : '';
     return `<g data-part="panel:${s.id}"${edge}>${out}</g>`;
+  }
+
+  /** Fill for a cabinet colour id (paint colour or a wood finish). */
+  colourFill(id, key, x, top, q, extra) {
+    const paint = PAINTS.find((c) => c.id === id);
+    if (paint) return { fill: paint.hex, paint: true };
+    extra.push(this.texPattern(key, id, null, x, top, q));
+    return { fill: `url(#${key})`, paint: false };
+  }
+
+  handle(kind, cx, cy, horizontal = true) {
+    if (kind === 'bar') return horizontal ? `<rect x="${r1(cx - 80)}" y="${r1(cy - 5)}" width="160" height="10" rx="5" fill="#a9a59d"/><rect x="${r1(cx - 80)}" y="${r1(cy - 5)}" width="160" height="3" rx="1.5" fill="#fff" opacity="0.45"/>`
+      : `<rect x="${r1(cx - 5)}" y="${r1(cy - 80)}" width="10" height="160" rx="5" fill="#a9a59d"/>`;
+    if (kind === 'knob') return `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="15" fill="#a9a59d"/><circle cx="${r1(cx - 4)}" cy="${r1(cy - 4)}" r="5" fill="#fff" opacity="0.4"/>`;
+    return '';
+  }
+
+  cabinets(d, p, Y, q, extra, evening) {
+    const C = d.cabinets;
+    const r = p.cabinet;
+    const top = Y(r.y + r.h);
+    const col = this.colourFill(C.colour, 'tx-cab', r.x, top, q, extra);
+    const n = unitCount(C, r.w);
+    const cap = C.ends === 'rounded' ? Math.min(180, C.depth / 2, r.w / 6) : 0;
+    const fx = r.x + cap, fw = r.w - 2 * cap;
+    const gap = 3;
+    let face = `<g data-part="cabinets">`;
+    // shadow on the wall beneath floating units, plinth for floor units
+    if (C.type === 'floating') face += `<rect x="${r1(r.x + 20)}" y="${r1(top + r.h - 10)}" width="${r1(r.w - 40)}" height="40" fill="#2a2018" opacity="${evening ? 0.15 : 0.22}" filter="url(#mw-glow-tight)"/>`;
+    else face += `<rect x="${r1(r.x + 30)}" y="${r1(Y(90))}" width="${r1(r.w - 60)}" height="90" fill="#1e1c1a"/>`;
+    const bodyH = C.type === 'floating' ? r.h : r.h - 90;
+    const bodyTop = top;
+    face += `<g filter="url(#mw-edge)"><rect x="${r1(r.x)}" y="${r1(bodyTop)}" width="${r1(r.w)}" height="${r1(bodyH)}" rx="${cap ? r1(Math.min(cap, bodyH / 2) * 0.35) : 2}" fill="${col.fill}"/></g>`;
+    if (col.paint) face += `<rect x="${r1(r.x)}" y="${r1(bodyTop)}" width="${r1(r.w)}" height="${r1(bodyH)}" fill="url(#mw-plaster)" style="mix-blend-mode:multiply" opacity="0.4"/>`;
+    // rounded ends: curved end panels shaded like a cylinder
+    if (cap) {
+      face += `<rect x="${r1(r.x)}" y="${r1(bodyTop)}" width="${r1(cap)}" height="${r1(bodyH)}" fill="url(#g-capl)"/>`;
+      face += `<rect x="${r1(r.x + r.w - cap)}" y="${r1(bodyTop)}" width="${r1(cap)}" height="${r1(bodyH)}" fill="url(#g-capr)"/>`;
+    }
+    // fronts
+    const uw = fw / n;
+    const drawerUnit = (i) => C.fronts === 'drawers' || (C.fronts === 'mixed' && n >= 3 && i > 0 && i < n - 1) || (C.fronts === 'mixed' && n < 3 && i === 0);
+    for (let i = 0; i < n; i++) {
+      const x0 = fx + i * uw;
+      if (i > 0) face += `<rect x="${r1(x0 - gap / 2)}" y="${r1(bodyTop)}" width="${gap}" height="${r1(bodyH)}" fill="#000" opacity="0.38"/>`;
+      if (drawerUnit(i)) {
+        const dh = bodyH / 2;
+        face += `<rect x="${r1(x0)}" y="${r1(bodyTop + dh - gap / 2)}" width="${r1(uw)}" height="${gap}" fill="#000" opacity="0.38"/>`;
+        if (C.handles === 'bar' || C.handles === 'knob') for (const k of [0, 1]) face += this.handle(C.handles, x0 + uw / 2, bodyTop + dh * k + 60);
+      } else if (C.handles === 'bar' || C.handles === 'knob') {
+        face += this.handle(C.handles, x0 + uw / 2, bodyTop + 60);
+      }
+    }
+    if (C.handles === 'groove') face += `<rect x="${r1(fx)}" y="${r1(bodyTop)}" width="${r1(fw)}" height="22" fill="#000" opacity="0.32"/><rect x="${r1(fx)}" y="${r1(bodyTop + 22)}" width="${r1(fw)}" height="3" fill="#fff" opacity="0.18"/>`;
+    face += `<rect x="${r1(r.x)}" y="${r1(bodyTop)}" width="${r1(r.w)}" height="${r1(bodyH)}" fill="url(#g-face)"/>`;
+    // worktop
+    if (p.worktop) {
+      const wt = p.worktop;
+      const wy = Y(wt.y + wt.h);
+      let wfill = col.fill;
+      if (C.top !== 'match') { extra.push(this.texPattern('tx-top', C.top, null, wt.x, wy, q)); wfill = 'url(#tx-top)'; }
+      const rx = cap ? Math.min(cap * 0.35, wt.h / 2) : 2;
+      face += `<rect x="${r1(wt.x)}" y="${r1(wy)}" width="${r1(wt.w)}" height="${r1(wt.h)}" rx="${r1(rx)}" fill="${wfill}"/>`;
+      face += `<rect x="${r1(wt.x)}" y="${r1(wy)}" width="${r1(wt.w)}" height="${r1(Math.min(4, wt.h / 3))}" fill="#fff" opacity="0.3"/><rect x="${r1(wt.x)}" y="${r1(wy + wt.h - 3)}" width="${r1(wt.w)}" height="3" fill="#000" opacity="0.25"/>`;
+      if (C.top === 'match') face += `<rect x="${r1(wt.x)}" y="${r1(wy + wt.h)}" width="${r1(wt.w)}" height="2" fill="#000" opacity="0.3"/>`;
+    }
+    face += '</g>';
+    // LED strip under floating cabinets
+    let night = '';
+    if (C.led && C.type === 'floating') {
+      const glow = `<rect x="${r1(r.x + 40)}" y="${r1(top + r.h)}" width="${r1(r.w - 80)}" height="${r1(Math.min(r.y, 260))}" fill="url(#g-down)"/>`;
+      extra.push(`<mask id="mw-cabmask" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><rect x="${r1(r.x)}" y="${r1(top)}" width="${r1(r.w)}" height="${r1(r.h)}" fill="#000"/></mask>`);
+      night = `<g mask="url(#mw-cabmask)" pointer-events="none"><g filter="url(#mw-glow-tight)" opacity="0.95">${glow}</g><rect x="${r1(r.x + 30)}" y="${r1(top + r.h - 2)}" width="${r1(r.w - 60)}" height="6" fill="#ffe2b8" filter="url(#mw-glow-tight)"/></g>`;
+      if (!evening) face = face.replace('<g data-part="cabinets">', `<g data-part="cabinets"><g opacity="0.25" filter="url(#mw-glow-tight)">${glow}</g>`);
+    }
+    return { face, night };
+  }
+
+  /** Simple shelf styling: books, vases, plants and bowls, always the same for a given spot. */
+  decor(x, yBase, w, h, k) {
+    const kind = k % 4;
+    const cx = x + w / 2;
+    if (h < 160 || w < 180) return '';
+    if (kind === 0) {
+      const cols = ['#7c6650', '#c9b8a0', '#3f4a44', '#a48a6c', '#e4dccf'];
+      let out = '', bx = cx - Math.min(w * 0.3, 120);
+      for (let i = 0; i < 5; i++) { const bh = Math.min(h * 0.62, 180 + ((i * 37) % 50)), bw = 28 + ((i * 13) % 14); out += `<rect x="${r1(bx)}" y="${r1(yBase - bh)}" width="${bw}" height="${r1(bh)}" rx="2" fill="${cols[i]}"/>`; bx += bw + 2; }
+      return out;
+    }
+    if (kind === 1) {
+      const vh = Math.min(h * 0.55, 200), vw = vh * 0.55;
+      return `<path d="M${r1(cx - vw / 2)} ${r1(yBase)}c${r1(-vw * 0.15)} ${r1(-vh * 0.55)} ${r1(vw * 0.1)} ${r1(-vh * 0.75)} ${r1(vw * 0.3)} ${r1(-vh)}h${r1(vw * 0.4)}c${r1(vw * 0.2)} ${r1(vh * 0.25)} ${r1(vw * 0.45)} ${r1(vh * 0.45)} ${r1(vw * 0.3)} ${r1(vh)}z" fill="#e8e2d8"/><path d="M${r1(cx - vw * 0.12)} ${r1(yBase - vh)}l-20 -60M${r1(cx)} ${r1(yBase - vh)}l10 -80M${r1(cx + vw * 0.1)} ${r1(yBase - vh)}l30 -50" stroke="#8a7a62" stroke-width="5" fill="none"/>`;
+    }
+    if (kind === 2) {
+      const ph = Math.min(h * 0.45, 150);
+      return `<rect x="${r1(cx - 60)}" y="${r1(yBase - ph * 0.55)}" width="120" height="${r1(ph * 0.55)}" rx="10" fill="#d9d2c6"/><circle cx="${r1(cx - 30)}" cy="${r1(yBase - ph * 0.7)}" r="${r1(ph * 0.3)}" fill="#5f7656"/><circle cx="${r1(cx + 25)}" cy="${r1(yBase - ph * 0.8)}" r="${r1(ph * 0.33)}" fill="#6f8a64"/><circle cx="${r1(cx)}" cy="${r1(yBase - ph)}" r="${r1(ph * 0.28)}" fill="#7f9a72"/>`;
+    }
+    return `<ellipse cx="${r1(cx)}" cy="${r1(yBase - 28)}" rx="${r1(Math.min(w * 0.3, 130))}" ry="28" fill="#b8a991"/><rect x="${r1(cx - Math.min(w * 0.3, 130))}" y="${r1(yBase - 30)}" width="${r1(Math.min(w * 0.6, 260))}" height="30" fill="#b8a991"/>`;
+  }
+
+  shelfUnit(d, u, i, Y, q, extra, evening) {
+    const U = u.ref;
+    const top = Y(u.y + u.h);
+    const col = this.colourFill(U.colour, `tx-sh${i}`, u.x, top, q, extra);
+    const T = 30; // board thickness
+    const n = U.shelves;
+    const backFill = U.back === 'dark' ? '#2a2724' : U.back === 'light' ? '#ece7df' : col.fill;
+    let face = `<g data-part="shelf:${U.id}">`;
+    let night = '';
+    if (U.type === 'floating') {
+      const step = u.h / (n + 1);
+      for (let k = 1; k <= n; k++) {
+        const y = top + u.h - step * k;
+        face += `<rect x="${r1(u.x)}" y="${r1(y + T)}" width="${r1(u.w)}" height="40" fill="#2a2018" opacity="0.18" filter="url(#mw-glow-tight)"/>`;
+        face += `<rect x="${r1(u.x)}" y="${r1(y)}" width="${r1(u.w)}" height="${T + 10}" fill="${col.fill}" filter="url(#mw-edge)"/><rect x="${r1(u.x)}" y="${r1(y)}" width="${r1(u.w)}" height="4" fill="#fff" opacity="0.3"/>`;
+        if (d.styling) face += this.decor(u.x, y, u.w, step - T - 20, k + i);
+        if (U.led) night += `<rect x="${r1(u.x + 20)}" y="${r1(y + T + 10)}" width="${r1(u.w - 40)}" height="${r1(Math.min(step * 0.7, 300))}" fill="url(#g-down)" filter="url(#mw-glow-tight)"/>`;
+      }
+      face += '</g>';
+      return { face, night: night ? `<g pointer-events="none">${night}</g>` : '' };
+    }
+    face += `<g filter="url(#mw-edge)"><rect x="${r1(u.x)}" y="${r1(top)}" width="${r1(u.w)}" height="${r1(u.h)}" fill="${col.fill}"/></g>`;
+    const inner = { x: u.x + T, y: top + T, w: u.w - 2 * T, h: u.h - 2 * T };
+    const divider = u.w > 1200;
+    const cols = divider ? 2 : 1;
+    const cw = (inner.w - (cols - 1) * T) / cols;
+    const step = (inner.h - (n - 1) * T) / n;
+    for (let c = 0; c < cols; c++) {
+      const cx0 = inner.x + c * (cw + T);
+      for (let k = 0; k < n; k++) {
+        const oy = inner.y + k * (step + T);
+        face += `<rect x="${r1(cx0)}" y="${r1(oy)}" width="${r1(cw)}" height="${r1(step)}" fill="${backFill}"/>`;
+        if (U.back === 'match' && !col.paint) face += `<rect x="${r1(cx0)}" y="${r1(oy)}" width="${r1(cw)}" height="${r1(step)}" fill="#000" opacity="0.18"/>`;
+        face += `<rect x="${r1(cx0)}" y="${r1(oy)}" width="${r1(cw)}" height="${r1(Math.min(60, step / 3))}" fill="url(#g-shade)"/>`;
+        if (U.type !== 'enclosed' && d.styling) face += this.decor(cx0, oy + step, cw, step - 30, k + c * 3 + i * 2);
+        if (U.led && U.type !== 'enclosed') night += `<rect x="${r1(cx0)}" y="${r1(oy)}" width="${r1(cw)}" height="${r1(step)}" fill="url(#g-down)"/>`;
+      }
+    }
+    if (U.type === 'glass') {
+      const doors = u.w > 700 ? 2 : 1;
+      const dw = (u.w - 2 * 12) / doors;
+      for (let k = 0; k < doors; k++) {
+        const x0 = u.x + 12 + k * dw;
+        face += `<rect x="${r1(x0)}" y="${r1(top + 12)}" width="${r1(dw - 3)}" height="${r1(u.h - 24)}" fill="#cfe0e6" opacity="0.16"/><rect x="${r1(x0)}" y="${r1(top + 12)}" width="${r1(dw - 3)}" height="${r1(u.h - 24)}" fill="none" stroke="#3b3935" stroke-width="16"/>`;
+        face += `<path d="M${r1(x0 + dw * 0.15)} ${r1(top + u.h * 0.2)}l${r1(dw * 0.4)} ${r1(-u.h * 0.12)}v${r1(u.h * 0.08)}l${r1(-dw * 0.4)} ${r1(u.h * 0.12)}z" fill="#fff" opacity="0.08"/>`;
+        if (d.cabinets.handles === 'bar') face += this.handle('bar', k === 0 && doors === 2 ? x0 + dw - 40 : x0 + 40, top + u.h / 2, false);
+      }
+    }
+    if (U.type === 'enclosed') {
+      const doors = u.w > 600 ? 2 : 1;
+      const dw = u.w / doors;
+      for (let k = 0; k < doors; k++) {
+        const x0 = u.x + k * dw;
+        face += `<rect x="${r1(x0 + 1.5)}" y="${r1(top)}" width="${r1(dw - 3)}" height="${r1(u.h)}" fill="${col.fill}"/>`;
+        if (k > 0) face += `<rect x="${r1(x0 - 1.5)}" y="${r1(top)}" width="3" height="${r1(u.h)}" fill="#000" opacity="0.38"/>`;
+        const hk = d.cabinets.handles;
+        if (hk === 'bar' || hk === 'knob') face += this.handle(hk, doors === 2 ? (k === 0 ? x0 + dw - 50 : x0 + 50) : x0 + dw - 50, top + u.h * 0.45, false);
+      }
+      face += `<rect x="${r1(u.x)}" y="${r1(top)}" width="${r1(u.w)}" height="${r1(u.h)}" fill="url(#g-face)"/>`;
+    }
+    face += '</g>';
+    return { face, night: night ? `<g pointer-events="none" opacity="0.9">${night}</g>` : '' };
   }
 
   backboard(d, b, Y, q, extra, evening) {

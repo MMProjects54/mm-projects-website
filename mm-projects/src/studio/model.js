@@ -41,7 +41,7 @@ export function defaultDesign() {
       w: null,
       h: null,
       mount: 'surface',
-      centreY: 1150,
+      centreY: 1250,
       offsetX: 0,
       soundbar: 'below',
       sbWidth: null,
@@ -55,7 +55,7 @@ export function defaultDesign() {
       h: 1300,
       t: 25,
       offsetX: 0,
-      centreY: 1150,
+      centreY: 1250,
       corners: 'square',
       radius: 40,
       finish: 'paint',
@@ -65,7 +65,39 @@ export function defaultDesign() {
     panels: [
       { id: 'p1', profile: 'slat', finish: 'walnut', paint: 'cashmere', x: 0, w: 3600, fullHeight: true, y: 0, h: 2400 },
     ],
+    cabinets: {
+      on: true,
+      type: 'floating',
+      span: 'full',
+      w: 2400,
+      offsetX: 0,
+      h: 400,
+      depth: 400,
+      lift: 250,
+      units: 0,
+      fronts: 'doors',
+      handles: 'push',
+      ends: 'square',
+      colour: 'cashmere',
+      top: 'match',
+      topT: 25,
+      led: true,
+    },
+    shelving: [],
+    styling: true,
   };
+}
+
+/** Cabinet colours: paints plus wood finishes (ids from materials.js). */
+export const CAB_COLOURS = ['cashmere', 'taupe', 'warm-white', 'cream', 'stone-grey', 'anthracite', 'black', 'sage', 'oak', 'walnut', 'dark-walnut'];
+export const WORKTOPS = ['match', 'oak', 'walnut', 'marble', 'concrete', 'travertine', 'slate'];
+export const SHELF_TYPES = [['open', 'Open shelves'], ['glass', 'Glass doors'], ['enclosed', 'Cupboard'], ['floating', 'Floating shelves']];
+
+/** Suggested shelving unit position for a side. */
+export function shelfRect(d, side) {
+  const W = d.room.width;
+  const w = Math.round(Math.min(700, Math.max(400, W * 0.17)) / 10) * 10;
+  return side === 'right' ? { x: W - w, w } : { x: 0, w };
 }
 
 export const PLACEMENTS = [
@@ -173,7 +205,46 @@ export function normalise(input) {
       h: fullHeight ? H : Math.round(clamp(num(p.h, H), 100, H)),
     };
   });
+  const C = d.cabinets;
+  if (input.cabinets && typeof input.cabinets === 'object') {
+    const c = input.cabinets;
+    C.on = c.on !== false;
+    C.type = c.type === 'floor' ? 'floor' : 'floating';
+    C.span = ['full', 'backboard', 'custom'].includes(c.span) ? c.span : 'full';
+    C.w = Math.round(clamp(num(c.w, C.w), 300, W));
+    C.offsetX = Math.round(clamp(num(c.offsetX, 0), -W / 2, W / 2));
+    C.h = Math.round(clamp(num(c.h, C.h), 150, 1200));
+    C.depth = Math.round(clamp(num(c.depth, C.depth), 150, 800));
+    C.lift = Math.round(clamp(num(c.lift, C.lift), 0, 1200));
+    C.units = Math.round(clamp(num(c.units, 0), 0, 12));
+    C.fronts = ['doors', 'drawers', 'mixed'].includes(c.fronts) ? c.fronts : 'doors';
+    C.handles = ['push', 'groove', 'bar', 'knob'].includes(c.handles) ? c.handles : 'push';
+    C.ends = c.ends === 'rounded' ? 'rounded' : 'square';
+    C.colour = CAB_COLOURS.includes(c.colour) ? c.colour : 'cashmere';
+    C.top = WORKTOPS.includes(c.top) || c.top === 'none' ? c.top : 'match';
+    C.topT = Math.round(clamp(num(c.topT, 25), 12, 80));
+    C.led = c.led !== false;
+  } else if (input.backboard) C.on = false; // designs saved before cabinets existed
+  d.shelving = (Array.isArray(input.shelving) ? input.shelving : []).slice(0, 4).filter((u) => u && typeof u === 'object').map((u, i) => ({
+    id: String(u.id || `s${i + 1}`).slice(0, 40),
+    x: Math.round(clamp(num(u.x, 0), 0, W - 200)),
+    w: Math.round(clamp(num(u.w, 600), 200, Math.min(2400, W))),
+    type: SHELF_TYPES.some(([k]) => k === u.type) ? u.type : 'open',
+    shelves: Math.round(clamp(num(u.shelves, 4), 2, 8)),
+    colour: CAB_COLOURS.includes(u.colour) ? u.colour : C.colour,
+    back: ['match', 'dark', 'light'].includes(u.back) ? u.back : 'dark',
+    base: u.base === 'floor' ? 'floor' : 'auto',
+    toCeiling: u.toCeiling !== false,
+    h: Math.round(clamp(num(u.h, 1600), 300, H)),
+    led: u.led !== false,
+  }));
+  d.styling = input.styling !== false;
   return d;
+}
+
+/** Number of cabinet units: chosen, or about 600 mm each. */
+export function unitCount(c, w) {
+  return c.units || Math.max(1, Math.min(10, Math.round(w / 600)));
 }
 
 /** The backboard's rectangle (auto: framed around the TV). */
@@ -182,8 +253,12 @@ function backboardRect(d, tvRect) {
   if (!B.on) return null;
   if (B.auto) {
     if (tvRect) {
-      const w = Math.round((tvRect.w + 660) / 10) * 10, h = Math.round((tvRect.h + 520) / 10) * 10;
-      return { x: tvRect.x + tvRect.w / 2 - w / 2, y: tvRect.y + tvRect.h / 2 - h / 2, w, h };
+      const w = Math.round((tvRect.w + 660) / 10) * 10;
+      const top = tvRect.y + tvRect.h + 260;
+      let bottom = tvRect.y - 260;
+      const floor = d._cabTop || 0;
+      if (floor && bottom < floor + 80) bottom = Math.max(floor, Math.min(tvRect.y - 120, floor + 80));
+      return { x: tvRect.x + tvRect.w / 2 - w / 2, y: bottom, w, h: Math.round((top - bottom) / 10) * 10 };
     }
     return { x: d.room.width / 2 - 900, y: 700, w: 1800, h: 1100 };
   }
@@ -213,8 +288,32 @@ export function layout(d) {
       parts.soundbar = { x: cx - sw / 2, y, w: sw, h: sh };
     }
   }
+  const C = d.cabinets;
+  if (C && C.on) {
+    let x, w;
+    if (C.span === 'full') { x = 0; w = W; }
+    else if (C.span === 'backboard') {
+      const ref = backboardRect({ ...d, _cabTop: 0 }, parts.tv) || parts.tv;
+      w = ref ? Math.min(W, Math.round((ref.w + 200) / 10) * 10) : Math.min(W, 2000);
+      x = ref ? Math.max(0, Math.min(W - w, ref.x + ref.w / 2 - w / 2)) : (W - w) / 2;
+    } else { w = Math.min(C.w, W); x = W / 2 + C.offsetX - w / 2; }
+    const y = C.type === 'floating' ? C.lift : 0;
+    parts.cabinet = { x, y, w, h: C.h };
+    parts.worktop = C.top === 'none' ? null : { x: x - (C.ends === 'rounded' ? 0 : 0), y: y + C.h, w, h: C.topT };
+    d._cabTop = y + C.h + (C.top === 'none' ? 0 : C.topT);
+    d._cabX = [x, x + w];
+  } else { d._cabTop = 0; d._cabX = null; }
   const bb = backboardRect(d, parts.tv);
   if (bb) parts.backboard = bb;
+  const top = d._cabTop, cx = d._cabX;
+  parts.shelving = (d.shelving || []).map((u) => {
+    const onCab = u.base === 'auto' && cx && u.x >= cx[0] - 1 && u.x + u.w <= cx[1] + 1;
+    const y = onCab ? top : 0;
+    const h = u.toCeiling ? d.room.height - y : Math.min(u.h, d.room.height - y);
+    return { id: u.id, x: u.x, y, w: u.w, h, ref: u, onCab };
+  });
+  delete d._cabTop;
+  delete d._cabX;
   parts.panels = (d.panels || []).map((p) => ({ id: p.id, x: p.x, y: p.y, w: Math.min(p.w, d.room.width - p.x), h: p.h, ref: p }));
   return parts;
 }
@@ -241,7 +340,7 @@ export function checks(d) {
   }
   if (p.tv) {
     if (p.tv.w > W * 0.9 && p.tv.x >= 0 && p.tv.x + p.tv.w <= W) out.push({ level: 'info', part: 'tv', msg: 'The TV fills almost the whole wall. That can look cramped.' });
-    if (d.tv.centreY < 900 || d.tv.centreY > 1500) out.push({ level: 'info', part: 'tv', msg: 'From a sofa, a TV centre around 1000–1250 mm from the floor is usually most comfortable.' });
+    if (d.tv.centreY < 900 || d.tv.centreY > 1500) out.push({ level: 'info', part: 'tv', msg: 'From a sofa, a TV centre around 1100–1300 mm from the floor is usually most comfortable.' });
     if (d.tv.mount === 'recessed') out.push({ level: 'info', part: 'tv', msg: 'A recessed TV needs a built-out wall or backboard and space for ventilation. We’ll confirm this at the survey.' });
     const behind = d.room.items.filter((it) => it.type === 'socket' && overlaps(p.tv, it));
     if (behind.length) out.push({ level: 'info', part: 'tv', msg: 'There’s a socket behind the TV, which is handy for power.' });
@@ -261,6 +360,34 @@ export function checks(d) {
     }
     for (const it of d.room.items) if (it.type !== 'socket' && overlaps(b, it)) out.push({ level: 'warn', part: 'backboard', msg: `The backboard overlaps the ${label(it)}.` });
   }
+  const cab = p.cabinet;
+  if (cab) {
+    const C = d.cabinets;
+    const n = unitCount(C, cab.w);
+    if (cab.x < -1 || cab.x + cab.w > W + 1) out.push({ level: 'warn', part: 'cabinets', msg: 'The cabinets are wider than the wall.' });
+    if (cab.w / n > 1000) out.push({ level: 'warn', part: 'cabinets', msg: `Each unit would be ${Math.round(cab.w / n)} mm wide. Add more units so doors stay under 1000 mm.` });
+    if (cab.w / n < 250) out.push({ level: 'warn', part: 'cabinets', msg: 'The units are too narrow to be practical. Try fewer units.' });
+    if (C.depth > 600) out.push({ level: 'info', part: 'cabinets', msg: 'Cabinets deeper than 600 mm stick out a long way into the room.' });
+    if (C.depth < 250) out.push({ level: 'info', part: 'cabinets', msg: 'Cabinets shallower than 250 mm won\u2019t fit most media boxes.' });
+    if (C.type === 'floating' && C.h > 700) out.push({ level: 'info', part: 'cabinets', msg: 'Tall floating cabinets need very strong wall fixings. We\u2019ll check your wall at the survey.' });
+    if (C.type === 'floating' && C.lift < 100) out.push({ level: 'info', part: 'cabinets', msg: 'Leave at least 100 mm under floating cabinets for cleaning and the LED glow.' });
+    const cabTop = cab.y + cab.h + (p.worktop ? p.worktop.h : 0);
+    const block = { ...cab, h: cabTop - cab.y };
+    if (p.tv && overlaps(block, p.tv)) out.push({ level: 'warn', part: 'cabinets', msg: 'The TV overlaps the cabinets. Lower the cabinets or raise the TV.' });
+    else if (p.soundbar && overlaps(block, p.soundbar)) out.push({ level: 'warn', part: 'cabinets', msg: 'The soundbar clashes with the cabinets. Try the soundbar above the TV, or raise the TV.' });
+    if (cabTop > H) out.push({ level: 'warn', part: 'cabinets', msg: 'The cabinets go above the ceiling.' });
+    if (b && overlaps(block, b)) out.push({ level: 'warn', part: 'backboard', msg: 'The backboard overlaps the cabinets.' });
+    for (const it of d.room.items) if (['door', 'window', 'radiator'].includes(it.type) && overlaps(block, it)) out.push({ level: 'warn', part: 'cabinets', msg: `The cabinets overlap the ${label(it)}.` });
+  }
+  p.shelving.forEach((u, i) => {
+    const name = p.shelving.length > 1 ? `Shelving unit ${i + 1}` : 'The shelving';
+    if (u.x + u.w > W + 1) out.push({ level: 'warn', part: 'shelving', msg: `${name} runs past the edge of the wall.` });
+    if (!u.ref.toCeiling && u.y + u.ref.h > H) out.push({ level: 'warn', part: 'shelving', msg: `${name} is taller than the ceiling.` });
+    for (const [r, nm] of [[p.tv, 'TV'], [b, 'backboard']]) if (r && overlaps(u, r)) out.push({ level: 'warn', part: 'shelving', msg: `${name} overlaps the ${nm}.` });
+    p.shelving.forEach((o, j) => { if (j > i && overlaps(u, o)) out.push({ level: 'warn', part: 'shelving', msg: `Shelving units ${i + 1} and ${j + 1} overlap.` }); });
+    for (const it of d.room.items) if (['door', 'window', 'radiator'].includes(it.type) && overlaps(u, it)) out.push({ level: 'warn', part: 'shelving', msg: `${name} overlaps the ${label(it)}.` });
+    if (u.w > 1200 && u.ref.type !== 'floating') out.push({ level: 'info', part: 'shelving', msg: `${name} is over 1200 mm wide, so we\u2019d add a divider in the middle.` });
+  });
   p.panels.forEach((s, i) => {
     const name = p.panels.length > 1 ? `Panel section ${i + 1}` : 'The panelling';
     if (s.ref.x + s.ref.w > W + 1) out.push({ level: 'warn', part: 'panels', msg: `${name} runs past the right edge of the wall.` });
@@ -298,5 +425,23 @@ export function summary(d) {
       lines.push([d.panels.length > 1 ? `Panels ${i + 1}` : 'Wall panels', `${prof.name} in ${fin}, ${where}${s.fullHeight ? ', floor to ceiling' : `, ${s.h} mm high`}`]);
     });
   } else lines.push(['Wall panels', 'None']);
+  if (p.cabinet) {
+    const C = d.cabinets;
+    const col = colourName(C.colour);
+    const fronts = { doors: 'doors', drawers: 'drawers', mixed: 'doors and drawers' }[C.fronts];
+    const handles = { push: 'push to open', groove: 'handleless groove', bar: 'bar handles', knob: 'knobs' }[C.handles];
+    const top = C.top === 'none' ? 'no worktop' : C.top === 'match' ? `matching ${C.topT} mm top` : `${finishById(C.top).name.toLowerCase()} ${C.topT} mm top`;
+    lines.push(['Cabinets', `${C.type === 'floating' ? 'Floating' : 'Floor-standing'}, ${Math.round(p.cabinet.w)} \u00d7 ${C.h} \u00d7 ${C.depth} mm deep${C.type === 'floating' ? `, ${C.lift} mm off the floor` : ''}, ${unitCount(C, p.cabinet.w)} units with ${fronts}, ${handles}, ${C.ends} ends, ${col}, ${top}${C.led ? ', LED underneath' : ''}`]);
+  } else lines.push(['Cabinets', 'None']);
+  if (p.shelving.length) p.shelving.forEach((u, i) => {
+    const t = SHELF_TYPES.find(([k]) => k === u.ref.type)[1].toLowerCase();
+    lines.push([p.shelving.length > 1 ? `Shelving ${i + 1}` : 'Shelving', `${t}, ${u.w} mm wide, ${u.ref.shelves} shelves, ${colourName(u.ref.colour)}, ${u.ref.toCeiling ? 'to the ceiling' : `${Math.round(u.h)} mm tall`}${u.onCab ? ', on the cabinets' : ''}${u.ref.led ? ', lit' : ''}`]);
+  });
+  else lines.push(['Shelving', 'None']);
   return lines;
+}
+
+export function colourName(id) {
+  const p = PAINTS.find((c) => c.id === id);
+  return (p ? p.name : finishById(id).name).toLowerCase();
 }

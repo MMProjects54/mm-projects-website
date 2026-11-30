@@ -1,5 +1,5 @@
 // Media Wall Studio: the page controller (steps, options, preview controls, saving).
-import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects } from './model.js';
+import { defaultDesign, normalise, checks, layout, summary, tvSize, TV_SIZES, ITEM_TYPES, CABLE_OPTIONS, TYPICAL_ROOM, LIMITS, PLACEMENTS, placementRects, CAB_COLOURS, WORKTOPS, SHELF_TYPES, shelfRect, unitCount } from './model.js';
 import { PAINTS, PROFILES, BACKBOARD_FINISHES, finishById, finishesFor, swatchFor, profileSwatch } from './materials.js';
 import { WallView, webglAvailable } from './scene.js';
 import { dimensionsSvg } from './dimensions.js';
@@ -55,15 +55,37 @@ const ILL = {
   both: ill(SLATS(3, 17) + SLATS(47, 61)),
   centre: ill(SLATS(18, 46)),
   'behind-tv': ill(SLATS(15, 49) + TVR()),
+  cabFloat: ill(`<rect class="mw-ill__fill" x="8" y="24" width="48" height="6" rx="1"/>${TVR(22, 8, 20, 11)}`),
+  cabFloor: ill(`<rect class="mw-ill__fill" x="8" y="26" width="48" height="9" rx="1"/>${TVR(22, 8, 20, 11)}`),
+  cabNone: ill(TVR(22, 12)),
+  spanFull: ill(`<rect class="mw-ill__fill" x="3" y="25" width="58" height="6"/>`),
+  spanBb: ill(`<rect class="mw-ill__soft" x="16" y="6" width="32" height="17"/><rect class="mw-ill__fill" x="14" y="25" width="36" height="6"/>`),
+  spanCustom: ill(`<rect class="mw-ill__fill" x="20" y="25" width="24" height="6"/><path class="mw-ill__line" d="M17 28h-5M47 28h5"/>`),
+  doors: ill(`<rect class="mw-ill__fill" x="10" y="14" width="44" height="14"/><path class="mw-ill__line" d="M21 14v14M32 14v14M43 14v14"/>`),
+  drawers: ill(`<rect class="mw-ill__fill" x="10" y="14" width="44" height="14"/><path class="mw-ill__line" d="M21 14v14M32 14v14M43 14v14M10 21h44"/>`),
+  mixed: ill(`<rect class="mw-ill__fill" x="10" y="14" width="44" height="14"/><path class="mw-ill__line" d="M21 14v14M32 14v14M43 14v14M21 21h22"/>`),
+  push: ill(`<rect class="mw-ill__fill" x="16" y="12" width="32" height="16"/><path class="mw-ill__line" d="M32 12v16"/>`),
+  groove: ill(`<rect class="mw-ill__fill" x="16" y="12" width="32" height="16"/><path class="mw-ill__line" d="M32 12v16"/><rect class="mw-ill__tv" x="16" y="12" width="32" height="2.5"/>`),
+  bar: ill(`<rect class="mw-ill__fill" x="16" y="12" width="32" height="16"/><path class="mw-ill__line" d="M32 12v16"/><rect class="mw-ill__tv" x="20" y="15" width="8" height="1.8" rx=".9"/><rect class="mw-ill__tv" x="36" y="15" width="8" height="1.8" rx=".9"/>`),
+  knob: ill(`<rect class="mw-ill__fill" x="16" y="12" width="32" height="16"/><path class="mw-ill__line" d="M32 12v16"/><circle class="mw-ill__tv" cx="24" cy="16" r="1.6"/><circle class="mw-ill__tv" cx="40" cy="16" r="1.6"/>`),
+  endSquare: ill(`<rect class="mw-ill__fill" x="10" y="16" width="44" height="12"/>`),
+  endRound: ill(`<rect class="mw-ill__fill" x="10" y="16" width="44" height="12" rx="5"/>`),
+  shLeft: ill(`<rect class="mw-ill__fill" x="5" y="3" width="12" height="32"/><path class="mw-ill__line" d="M5 11h12M5 19h12M5 27h12"/>${TVR(26, 11)}`),
+  shRight: ill(`<rect class="mw-ill__fill" x="47" y="3" width="12" height="32"/><path class="mw-ill__line" d="M47 11h12M47 19h12M47 27h12"/>${TVR(18, 11)}`),
+  shBoth: ill(`<rect class="mw-ill__fill" x="4" y="3" width="11" height="32"/><rect class="mw-ill__fill" x="49" y="3" width="11" height="32"/><path class="mw-ill__line" d="M4 11h11M4 19h11M4 27h11M49 11h11M49 19h11M49 27h11"/>${TVR()}`),
+  open: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><rect class="mw-ill__tv" x="24" y="6" width="16" height="6"/><rect class="mw-ill__tv" x="24" y="14" width="16" height="6"/><rect class="mw-ill__tv" x="24" y="22" width="16" height="6"/>`),
+  glass: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><rect class="mw-ill__line" x="24" y="6" width="16" height="27"/><path class="mw-ill__line" d="M24 14h16M24 22h16"/>`),
+  enclosed: ill(`<rect class="mw-ill__fill" x="22" y="4" width="20" height="31"/><path class="mw-ill__line" d="M32 4v31"/>`),
+  floating: ill(`<rect class="mw-ill__fill" x="18" y="10" width="28" height="2.5"/><rect class="mw-ill__fill" x="18" y="19" width="28" height="2.5"/><rect class="mw-ill__fill" x="18" y="28" width="28" height="2.5"/>`),
 };
 
 const TABS = [
   { id: 'room', label: 'Room & Dimensions', title: 'Your wall', lead: 'Tell us the size of the wall. Everything in the preview is drawn to scale.' },
   { id: 'tv', label: 'TV', title: 'Your TV', lead: 'Choose a screen size and where it sits on the wall.' },
   { id: 'backboard', label: 'Backboard', title: 'Backboard', lead: 'A feature panel that frames the TV, hides cables and can glow with LED light.' },
-  { id: 'cabinets', label: 'Cabinets', soon: true, lead: 'Floating or floor-standing storage, made to fit your wall.', items: ['Width, height, depth and number of units', 'Handleless, push-to-open or handled doors and drawers', 'Rounded or square ends', 'Cashmere, taupe, stone grey, sage, oak, walnut and more'] },
+  { id: 'cabinets', label: 'Cabinets', title: 'Cabinets', lead: 'Storage under the TV for your media boxes, made to fit your wall.' },
   { id: 'panels', label: 'Wall Panels', title: 'Wall panels', lead: 'Add texture across the whole wall or just parts of it. Mix finishes if you like.' },
-  { id: 'shelving', label: 'Shelving', soon: true, lead: 'Tall shelving and display units on one or both sides.', items: ['Open, enclosed or glass-fronted', 'Number of shelves and spacing', 'Lit shelves and vertical LED channels', 'Floating shelves and recessed niches'] },
+  { id: 'shelving', label: 'Shelving', title: 'Shelving', lead: 'Tall shelves or display units beside the TV. Great for books, plants and lighting.' },
   { id: 'lighting', label: 'Lighting', soon: true, lead: 'The finishing touch that makes a media wall glow.', items: ['LED behind the backboard, under and over cabinets', 'Shelf, niche and ceiling lighting', 'Warm, natural or cool white', 'Brightness, and compare on and off'] },
   { id: 'fireplace', label: 'Fireplace', soon: true, lead: 'An optional electric fire built into the wall.', items: ['Linear, recessed or built into cabinetry', 'Size and position', 'Stone-effect hearth', 'Clearance guidance (checked at survey)'] },
   { id: 'finishes', label: 'Room Finishes', soon: true, lead: 'Make the room look like yours.', items: ['Wall and ceiling colour', 'Carpet, laminate, LVT, timber, herringbone or tiles', 'Skirting boards'] },
@@ -149,6 +171,11 @@ function rescaleWidth(prev, next) {
     else if (atRight) s.x = Math.max(0, next - s.w);
     else if (!atLeft) s.x = Math.round(((s.x + s.w / 2) * k - s.w / 2) / 10) * 10;
   }
+  for (const u of design.shelving) {
+    if (u.x + u.w >= prev - 1 && u.x > 1) u.x = Math.max(0, next - u.w);
+    else if (u.x > 1) u.x = Math.round(((u.x + u.w / 2) * k - u.w / 2) / 10) * 10;
+  }
+  design.cabinets.offsetX = Math.round((design.cabinets.offsetX * k) / 10) * 10;
   for (const it of design.room.items) it.x = Math.max(0, Math.round(((it.x + it.w / 2) * k - it.w / 2) / 10) * 10);
   design.tv.offsetX = Math.round((design.tv.offsetX * k) / 10) * 10;
   design.backboard.offsetX = Math.round((design.backboard.offsetX * k) / 10) * 10;
@@ -257,6 +284,18 @@ const paintPicker = (path, current) => `<div class="mw-field"><span class="mw-la
   <div class="mw-colours" role="radiogroup" aria-label="Paint colour">
   ${PAINTS.map((c) => `<button type="button" role="radio" aria-checked="${c.id === current}" class="mw-colour${c.id === current ? ' is-on' : ''}" data-set="${path}" data-value="${c.id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"><span style="background:${c.hex}"></span></button>`).join('')}
   </div></div>`;
+
+/** Cabinet and shelving colours: paints shown as colour, woods as a wood swatch. */
+const colourPicker = (path, current, ids = CAB_COLOURS) => `<div class="mw-swatches" role="radiogroup" aria-label="Colour">
+  ${ids.map((id) => {
+    const on = id === current;
+    const paint = PAINTS.find((c) => c.id === id);
+    const key = `f:${id}`;
+    const name = id === 'match' ? 'Same as cabinets' : id === 'none' ? 'None' : paint ? paint.name : finishById(id).name;
+    const style = id === 'none' ? ' style="background:transparent;box-shadow:inset 0 0 0 1px var(--border-strong)"' : id === 'match' ? '' : swatchStyle(key, paint ? paint.hex : null);
+    return `<button type="button" role="radio" aria-checked="${on}" class="mw-sw${on ? ' is-on' : ''}" data-set="${path}" data-value="${id}"><span class="mw-sw__img"${id === 'match' || id === 'none' ? '' : ` data-sw="${key}"`}${style}></span><span class="mw-sw__name">${esc(name)}</span></button>`;
+  }).join('')}
+</div>`;
 
 const profilePicker = (path, sec) => `<div class="mw-swatches mw-swatches--profiles" role="radiogroup" aria-label="Panel type">
   ${PROFILES.map((p) => {
@@ -411,6 +450,84 @@ function panelsPanel() {
   </div>`;
 }
 
+function cabinetsPanel() {
+  const C = design.cabinets;
+  const L = layout(normalise(design));
+  const W = design.room.width, H = design.room.height;
+  const typeCards = cards('cabinets.type', [['floating', 'Floating', ILL.cabFloat, 'Wall-hung'], ['floor', 'On the floor', ILL.cabFloor]], '', 'mw-cards--2');
+  const onOff = `<div class="mw-field">${C.on ? typeCards : ''}<button type="button" class="mw-link mw-link--small" data-set="cabinets.on" data-value="${C.on ? 'false' : 'true'}">${C.on ? 'No cabinets, thanks' : 'Add cabinets'}</button></div>`;
+  if (!C.on) return `<div class="mw-section">${cards('cabinets.on', [[true, 'Add cabinets', ILL.cabFloat], [false, 'No cabinets', ILL.cabNone]], '', 'mw-cards--2')}</div>`;
+  const n = unitCount(C, L.cabinet.w);
+  const worktopIds = ['none', ...WORKTOPS];
+  return `<div class="mw-section">${onOff}</div>
+  <div class="mw-section">
+    <h3 class="mw-h3">Colour</h3>
+    ${colourPicker('cabinets.colour', C.colour)}
+  </div>
+  <div class="mw-section">
+    ${cards('cabinets.span', [['full', 'Full width', ILL.spanFull], ['backboard', 'Under the TV', ILL.spanBb], ['custom', 'My own size', ILL.spanCustom]], 'Width', 'mw-cards--3')}
+    ${C.span === 'custom' ? `${dim({ path: 'cabinets.w', label: 'Width', min: 600, max: W })}${dim({ path: 'cabinets.offsetX', label: 'Left or right', min: -Math.round(W / 2), max: Math.round(W / 2), extra: C.offsetX ? '<button type="button" class="mw-pill-btn" data-action="centre-cab">Centre</button>' : '<span class="mw-tag">Centred</span>' })}` : `<p class="mw-hint">${Math.round(L.cabinet.w)} mm wide.</p>`}
+    <div class="mw-field"><span class="mw-label">Units: <strong>${n}</strong>, each about ${Math.round(L.cabinet.w / n)} mm</span>
+      <div class="mw-chips" role="radiogroup" aria-label="Number of units">
+        <button type="button" role="radio" aria-checked="${!C.units}" class="mw-chip${!C.units ? ' is-on' : ''}" data-set="cabinets.units" data-value="0">Auto</button>
+        ${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button type="button" role="radio" aria-checked="${C.units === k}" class="mw-chip${C.units === k ? ' is-on' : ''}" data-set="cabinets.units" data-value="${k}">${k}</button>`).join('')}
+      </div></div>
+  </div>
+  <div class="mw-section">
+    ${cards('cabinets.fronts', [['doors', 'Doors', ILL.doors], ['drawers', 'Drawers', ILL.drawers], ['mixed', 'Both', ILL.mixed]], 'Fronts', 'mw-cards--3')}
+    ${cards('cabinets.handles', [['push', 'Push to open', ILL.push], ['groove', 'Handleless', ILL.groove], ['bar', 'Bar handles', ILL.bar], ['knob', 'Knobs', ILL.knob]], 'Opening', 'mw-cards--4')}
+    ${cards('cabinets.ends', [['square', 'Square ends', ILL.endSquare], ['rounded', 'Rounded ends', ILL.endRound]], 'Ends', 'mw-cards--2')}
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">Top</h3>
+    ${colourPicker('cabinets.top', C.top, worktopIds)}
+    ${C.top !== 'none' ? chips('cabinets.topT', [18, 25, 30, 40, 60], (t) => `${t} mm`, 'Thickness') : ''}
+    ${toggle('cabinets.led', C.type === 'floating' ? 'LED glow underneath' : 'LED glow along the plinth')}
+  </div>
+  <div class="mw-section">
+    ${more('cab-size', 'Height, depth and position', `
+      ${dim({ path: 'cabinets.h', label: 'Height', min: 200, max: C.type === 'floating' ? 700 : 900 })}
+      ${dim({ path: 'cabinets.depth', label: 'Depth', min: 250, max: 600, hint: '400 mm fits most media boxes and consoles.' })}
+      ${C.type === 'floating' ? dim({ path: 'cabinets.lift', label: 'Gap from the floor', min: 100, max: Math.max(200, H - 1500) }) : ''}`)}
+    ${notesFor('cabinets')}
+  </div>`;
+}
+
+function shelvingPanel() {
+  const W = design.room.width, H = design.room.height;
+  const L = layout(normalise(design));
+  const units = design.shelving.map((u, i) => {
+    const base = `shelving.${i}`;
+    const lu = L.shelving[i];
+    const canSit = Boolean(L.cabinet);
+    return `<li class="mw-item mw-sec" data-shelf="${esc(u.id)}">
+      <div class="mw-item__head"><strong>${design.shelving.length > 1 ? `Unit ${i + 1}` : 'Your shelving'}</strong>
+        <button type="button" class="mw-icon-btn" data-remove-shelf="${i}" aria-label="Remove shelving unit ${i + 1}">${icon('trash', 17)}</button></div>
+      ${cards(`${base}.type`, SHELF_TYPES.map(([k, t]) => [k, t, ILL[k]]), 'Style', 'mw-cards--4 mw-cards--small')}
+      <span class="mw-label">Colour</span>
+      ${colourPicker(`${base}.colour`, u.colour)}
+      ${u.type === 'floating' || u.type === 'enclosed' ? '' : cards(`${base}.back`, [['dark', 'Dark back', ''], ['light', 'Light back', ''], ['match', 'Matching', '']], 'Back panel', 'mw-cards--3 mw-cards--text')}
+      ${chips(`${base}.shelves`, [2, 3, 4, 5, 6], (k) => `${k}`, u.type === 'floating' ? 'Shelves' : 'Compartments')}
+      ${u.type === 'enclosed' ? '' : toggle(`${base}.led`, 'Lit shelves')}
+      ${canSit ? cards(`${base}.base`, [['auto', 'On the cabinets', ''], ['floor', 'From the floor', '']], 'Sits', 'mw-cards--2 mw-cards--text') : ''}
+      ${more(`sh-${u.id}`, 'Fine-tune the size and position', `
+        ${dim({ path: `${base}.w`, label: 'Width', min: 300, max: Math.min(2400, W) })}
+        ${dim({ path: `${base}.x`, label: 'From the left corner', min: 0, max: Math.max(0, W - u.w) })}
+        ${toggle(`${base}.toCeiling`, 'Up to the ceiling')}
+        ${u.toCeiling ? '' : dim({ path: `${base}.h`, label: 'Height', min: 400, max: H - (lu ? lu.y : 0) })}`)}
+    </li>`;
+  }).join('');
+  return `<div class="mw-section">
+    ${units ? `<ul class="mw-items" role="list">${units}</ul>` : '<p class="mw-hint">No shelving yet. Choose where you\u2019d like some.</p>'}
+  </div>
+  <div class="mw-section">
+    <h3 class="mw-h3">${design.shelving.length ? 'Add more shelving' : 'Add shelving'}</h3>
+    ${actionCards('data-addshelf', [['left', 'Left side', ILL.shLeft], ['right', 'Right side', ILL.shRight], ['both', 'Both sides', ILL.shBoth]], 'mw-cards--3')}
+    ${design.shelving.length ? toggle('styling', 'Show books, plants and vases') : ''}
+    ${notesFor('shelving')}
+  </div>`;
+}
+
 function reviewPanel() {
   const d = normalise(design);
   return `<div class="mw-section">
@@ -452,7 +569,7 @@ function renderTabs() {
   if (active && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2, behavior: 'smooth' });
 }
 
-const RESETTABLE = ['room', 'tv', 'backboard', 'panels'];
+const RESETTABLE = ['room', 'tv', 'backboard', 'cabinets', 'panels', 'shelving'];
 
 function renderPanel() {
   const tab = TABS.find((t) => t.id === ui.tab) || TABS[0];
@@ -464,7 +581,7 @@ function renderPanel() {
     <div class="mw-head__row"><h2 class="mw-h">${esc(tab.title || tab.label)}</h2>${RESETTABLE.includes(tab.id) ? `<button type="button" class="mw-pill-btn mw-pill-btn--quiet" data-action="reset-section">${icon('reset', 14)}Reset</button>` : ''}</div>
     ${tab.soon ? '' : `<p class="mw-lead">${esc(tab.lead)}</p>`}
   </div>`;
-  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, panels: panelsPanel, review: reviewPanel }[tab.id]();
+  const content = tab.soon ? soonPanel(tab) : { room: roomPanel, tv: tvPanel, backboard: backboardPanel, cabinets: cabinetsPanel, panels: panelsPanel, shelving: shelvingPanel, review: reviewPanel }[tab.id]();
   body.innerHTML = restore + head + content;
   fillSwatches();
   body.setAttribute('aria-labelledby', `tab-${tab.id}`);
@@ -552,6 +669,8 @@ function resetSection(id) {
   } else if (id === 'tv') design.tv = fresh.tv;
   else if (id === 'backboard') design.backboard = fresh.backboard;
   else if (id === 'panels') design.panels = [{ ...fresh.panels[0], w: design.room.width, h: design.room.height }];
+  else if (id === 'cabinets') design.cabinets = fresh.cabinets;
+  else if (id === 'shelving') design.shelving = [];
   commit();
   renderPanelKeepScroll();
   toast(`${TABS.find((t) => t.id === id).label} reset to our suggestion.`, true);
@@ -622,6 +741,12 @@ panel.addEventListener('click', (e) => {
       const bb = layout(normalise(design)).backboard;
       if (bb) Object.assign(design.backboard, { w: Math.round(bb.w), h: Math.round(bb.h), centreY: Math.round(bb.y + bb.h / 2), offsetX: Math.round(bb.x + bb.w / 2 - design.room.width / 2) });
     }
+    if (b.dataset.set === 'cabinets.span' && v === 'custom' && design.cabinets.span !== 'custom') {
+      const c = layout(normalise(design)).cabinet;
+      if (c) Object.assign(design.cabinets, { w: Math.round(c.w), offsetX: Math.round(c.x + c.w / 2 - design.room.width / 2) });
+    }
+    if (b.dataset.set === 'cabinets.type' && v === 'floor' && design.cabinets.h < 450) design.cabinets.h = 500;
+    if (b.dataset.set === 'cabinets.type' && v === 'floating' && design.cabinets.h > 500) design.cabinets.h = 400;
     setPath(design, b.dataset.set, v);
     commit();
     renderPanelKeepScroll();
@@ -655,6 +780,26 @@ panel.addEventListener('click', (e) => {
     renderPanelKeepScroll();
     return;
   }
+  if (b.dataset.addshelf) {
+    const d = normalise(design);
+    const sides = b.dataset.addshelf === 'both' ? ['left', 'right'] : [b.dataset.addshelf];
+    const last = design.shelving[design.shelving.length - 1];
+    for (const side of sides) {
+      if (design.shelving.length >= 4) break;
+      const r = shelfRect(d, side);
+      design.shelving.push({ id: `s${Date.now().toString(36)}${design.shelving.length}`, x: r.x, w: r.w, type: last?.type || 'open', shelves: last?.shelves || 4, colour: last?.colour || design.cabinets.colour, back: last?.back || 'dark', base: 'auto', toCeiling: true, h: 1600, led: true });
+    }
+    commit();
+    renderPanelKeepScroll();
+    return;
+  }
+  if (b.dataset.removeShelf) {
+    design.shelving.splice(Number(b.dataset.removeShelf), 1);
+    commit();
+    renderPanelKeepScroll();
+    toast('Shelving removed.', true);
+    return;
+  }
   if (b.dataset.removePanel) {
     design.panels.splice(Number(b.dataset.removePanel), 1);
     commit();
@@ -686,6 +831,10 @@ panel.addEventListener('click', (e) => {
     renderPanelKeepScroll();
   } else if (a === 'centre-bb') {
     design.backboard.offsetX = 0;
+    commit();
+    renderPanelKeepScroll();
+  } else if (a === 'centre-cab') {
+    design.cabinets.offsetX = 0;
     commit();
     renderPanelKeepScroll();
   } else if (a === 'centre-tv') {
@@ -819,6 +968,12 @@ function select(part) {
     if (ui.tab !== 'tv') goTab('tv');
   } else if (part === 'backboard') {
     if (ui.tab !== 'backboard') goTab('backboard');
+  } else if (part === 'cabinets') {
+    if (ui.tab !== 'cabinets') goTab('cabinets');
+  } else if (part.startsWith('shelf:')) {
+    if (ui.tab !== 'shelving') goTab('shelving');
+    const card = $(`[data-shelf="${CSS.escape(part.slice(6))}"]`);
+    if (card) { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); card.classList.remove('is-flash'); void card.offsetWidth; card.classList.add('is-flash'); }
   } else if (part.startsWith('item:') || part.startsWith('panel:')) {
     const isPanel = part.startsWith('panel:');
     if (ui.tab !== (isPanel ? 'panels' : 'room')) goTab(isPanel ? 'panels' : 'room');

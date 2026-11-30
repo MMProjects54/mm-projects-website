@@ -43,6 +43,13 @@ export function dimensionsSvg(view, d, { measure = true, selected = null } = {})
       out += dim(P(b.x, b.y + b.h + 60), P(b.x + b.w, b.y + b.h + 60), `${Math.round(b.w)} mm`);
       if (!small) out += dim(P(b.x - 70, b.y), P(b.x - 70, b.y + b.h), `${Math.round(b.h)}`);
     }
+    if (parts.cabinet) {
+      const c = parts.cabinet;
+      const top = c.y + c.h + (parts.worktop ? parts.worktop.h : 0);
+      if (c.w < W - 1) out += dim(P(c.x, top + 70), P(c.x + c.w, top + 70), `${Math.round(c.w)}`);
+      if (!small) out += dim(P(c.x + c.w - 90, 0), P(c.x + c.w - 90, top), `${Math.round(top)}`);
+    }
+    for (const u of parts.shelving) out += dim(P(u.x, u.y + u.h - 160), P(u.x + u.w, u.y + u.h - 160), `${Math.round(u.w)}`);
     const partial = parts.panels.filter((s) => s.w < W - 1);
     for (const s of partial) out += dim(P(s.x, 260), P(s.x + s.w, 260), `${Math.round(s.w)}`);
     for (const it of d.room.items) {
@@ -58,6 +65,8 @@ export function dimensionsSvg(view, d, { measure = true, selected = null } = {})
     if (selected === 'soundbar' && parts.soundbar) { rect = parts.soundbar; z = 125; }
     if (selected.startsWith('item:')) { rect = d.room.items.find((it) => `item:${it.id}` === selected); z = 40; }
     if (selected === 'backboard') rect = parts.backboard;
+    if (selected === 'cabinets') rect = parts.cabinet;
+    if (selected.startsWith('shelf:')) rect = parts.shelving.find((u) => `shelf:${u.id}` === selected);
     if (selected.startsWith('panel:')) rect = parts.panels.find((s) => `panel:${s.id}` === selected);
     if (rect) {
       const a = P(rect.x - 25, rect.y + rect.h + 25, z);
