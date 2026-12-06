@@ -18,7 +18,6 @@
     doc.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !menu.hidden) { setMenu(false); toggle.focus(); }
     });
-    window.matchMedia('(min-width: 1440px)').addEventListener('change', function (e) { if (e.matches) setMenu(false); });
   }
 
   /* ---------- Highlight the current section in the main nav ---------- */

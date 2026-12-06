@@ -11,8 +11,8 @@ function brand(ctx) {
 </a>`;
 }
 
-/** Thin two-line menu icon (and its close state). */
-const MENU_ICON = '<svg class="menu-toggle__icon" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" focusable="false"><path class="menu-toggle__l1" d="M4 10h20"/><path class="menu-toggle__l2" d="M4 18h20"/></svg>';
+/** Thin three-line menu icon (and its close state). */
+const MENU_ICON = '<svg class="menu-toggle__icon" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true" focusable="false"><path class="menu-toggle__l1" d="M4 8h20"/><path class="menu-toggle__l2" d="M4 14h20"/><path class="menu-toggle__l3" d="M4 20h20"/></svg>';
 
 function socialLinks(settings) {
   const items = [

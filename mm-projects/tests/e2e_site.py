@@ -26,15 +26,14 @@ with sync_playwright() as p:
         check(pg.locator('.hero__cta').inner_text().strip() == 'Start Your Project', f'{label}: hero button says Start Your Project')
         r = pg.evaluate("getComputedStyle(document.querySelector('.hero__cta')).borderRadius")
         check(r in ('5px',), f'{label}: subtly rounded buttons ({r})')
-        if label == 'phone':
+        if True:
             pg.click('.menu-toggle'); expect(pg.locator('#mobile-menu')).to_be_visible()
             links = pg.locator('#mobile-menu ul a').all_inner_texts()
-            check(links == ['Home', 'Request a Quote', 'Recent Projects', 'Our Services', 'About Us', 'Contact'], 'phone: menu keeps every link')
-            check(pg.locator('#mobile-menu a[href^="tel:"]').count() == 1 and pg.locator('#mobile-menu a[href*="wa.me"]').count() == 1, 'phone: call and WhatsApp in the menu')
+            check(links == ['Home', 'Request a Quote', 'Recent Projects', 'Our Services', 'About Us', 'Contact'], f'{label}: menu keeps every link')
+            check(pg.locator('#mobile-menu a[href^="tel:"]').count() == 1 and pg.locator('#mobile-menu a[href*="wa.me"]').count() == 1, f'{label}: call and WhatsApp in the menu')
             pg.click('#mobile-menu a[href="#services"]'); expect(pg.locator('#mobile-menu')).to_be_hidden()
-            check(True, 'phone: menu closes after choosing a link')
-        else:
-            check(pg.locator('.main-nav a').count() == 4 and pg.locator('.site-header__cta').is_visible(), 'desktop: links and Start Your Project in the header')
+            check(True, f'{label}: menu closes after choosing a link')
+            if label == 'desktop': check(pg.locator('.site-header__cta').is_visible(), 'desktop: Start Your Project in the header')
         # Start Your Project opens the enquiry form
         pg.click('.hero__cta')
         expect(pg.locator('#enquiry-form')).to_be_visible()
