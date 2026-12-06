@@ -35,14 +35,14 @@
     "alt": "MM Projects logo"
   },
   "brand": {
-    "header": "#252629",
+    "header": "#141414",
     "background": "#1c201d",
     "backgroundAlt": "#212422",
     "surface": "#252629",
     "surfaceRaised": "#2c2e31",
     "border": "rgba(178, 182, 172, 0.14)",
     "borderStrong": "rgba(178, 182, 172, 0.32)",
-    "footerBar": "#252629",
+    "footerBar": "#141414",
     "sage": "#4a5335",
     "sageHover": "#566040",
     "sageText": "#b2b6ac",
