@@ -30,7 +30,7 @@ export function servicesPage(ctx) {
   const t = text.servicesPage;
   const rows = services
     .map((s, i) => `<article class="service-row${i % 2 ? ' service-row--flip' : ''}" id="${esc(s.id)}" aria-labelledby="${esc(s.id)}-title">
-  <div class="service-row__media">${img(ctx, { src: s.image, alt: s.imageAlt, sizes: '(min-width: 1024px) 560px, 100vw' })}<span class="service-card__icon">${icon(s.icon, { size: 18 })}</span></div>
+  <div class="service-row__media">${img(ctx, { src: s.image, alt: s.imageAlt, sizes: '(min-width: 1024px) 560px, 100vw' })}</div>
   <div class="service-row__body">
     <h2 id="${esc(s.id)}-title">${esc(s.title)}</h2>
     <p class="service-row__summary">${esc(s.summary)}</p>

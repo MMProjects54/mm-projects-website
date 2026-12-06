@@ -362,9 +362,10 @@ content:
           - { name: alt, label: Logo description, type: string }
       - name: brand
         label: Brand colours
-        description: "Colour codes like #647464. These match the MM Projects admin dashboard."
+        description: "Colour codes like #4a5335."
         type: object
         fields:
+          - { name: header, label: Header and footer (primary charcoal), type: string }
           - { name: background, label: Page background (dark charcoal), type: string }
           - { name: backgroundAlt, label: Alternate section background, type: string }
           - { name: surface, label: Cards, type: string }

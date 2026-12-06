@@ -15,7 +15,7 @@ export function button({ href, label, variant = 'primary', iconLeft, arrow = fal
 export function sectionHeading({ eyebrow, heading, intro, id, level = 2, className = '' }) {
   return `<div class="section-heading ${className}">
   ${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}
-  <h${level} class="section-title"${id ? ` id="${id}"` : ''}>${esc(heading)}</h${level}>
+  ${heading ? `<h${level} class="section-title"${id ? ` id="${id}"` : ''}>${esc(heading)}</h${level}>` : ''}
   ${intro ? `<p class="section-intro">${esc(intro)}</p>` : ''}
 </div>`;
 }
@@ -29,19 +29,12 @@ export function placeholderTag(label) {
   return `<span class="placeholder-tag">${icon('image', { size: 14 })}${esc(label || 'Placeholder image')}</span>`;
 }
 
-/** Homepage service card (desktop: tile, mobile: list row). */
-export function serviceCard(ctx, s, { hiddenOnMobile = false } = {}) {
-  return `<li class="service-card${hiddenOnMobile ? ' is-extra' : ''}">
+/** Homepage service: a photo with just the name and a small arrow beneath. */
+export function serviceCard(ctx, s) {
+  return `<li class="service-card">
   <a class="service-card__link" href="services.html#${esc(s.id)}">
-    <span class="service-card__media">
-      ${img(ctx, { src: s.image, alt: s.imageAlt, sizes: '(min-width: 1024px) 190px, 120px' })}
-      <span class="service-card__icon">${icon(s.icon, { size: 16 })}</span>
-    </span>
-    <span class="service-card__body">
-      <span class="service-card__title">${esc(s.title)}</span>
-      <span class="service-card__text">${esc(s.summary)}</span>
-    </span>
-    ${icon('chevronRight', { size: 22, className: 'service-card__chevron' })}
+    <span class="service-card__media">${img(ctx, { src: s.image, alt: s.imageAlt, sizes: '(min-width: 900px) 380px, 50vw' })}</span>
+    <span class="service-card__title">${esc(s.title)}${icon('arrowRight', { size: 15, className: 'service-card__arrow' })}</span>
   </a>
 </li>`;
 }
@@ -78,30 +71,27 @@ export function beforeAfter(ctx, item, placeholderLabel) {
 </figure>`;
 }
 
-/** A genuine customer review, or a labelled placeholder when review is null. */
-export function reviewCard(review, t) {
+/** One testimonial slide: a genuine customer review, or a labelled placeholder when review is null. */
+export function reviewCard(review, t, { index = 0, total = 1 } = {}) {
+  const attrs = `class="testimonial${index === 0 ? ' is-active' : ''}" data-t-slide role="group" aria-roledescription="slide" aria-label="${index + 1} of ${total}"${index === 0 ? '' : ' aria-hidden="true" inert'}`;
   if (!review) {
-    return `<li class="review-card review-card--placeholder">
-  ${icon('quote', { size: 28, className: 'review-card__quote' })}
-  <p class="review-card__title">${esc(t.placeholderTitle)}</p>
-  <p class="review-card__text">${esc(t.placeholderText)}</p>
-</li>`;
+    return `<figure ${attrs}>
+  <blockquote class="testimonial__text testimonial__text--placeholder"><p>${esc(t.placeholderText)}</p></blockquote>
+  <figcaption class="testimonial__who">${esc(t.placeholderTitle)}</figcaption>
+</figure>`;
   }
-  const stars = Number.isFinite(review.rating) && review.rating > 0
-    ? `<p class="review-card__stars" aria-label="${review.rating} out of 5 stars">${Array.from({ length: Math.min(5, Math.round(review.rating)) }, () => icon('star', { size: 16 })).join('')}</p>`
+  const rating = Number(review.rating);
+  const stars = Number.isFinite(rating) && rating > 0
+    ? `<span class="testimonial__stars" aria-label="${rating} out of 5 stars">${'★'.repeat(Math.min(5, Math.round(rating)))}</span>`
     : '';
-  const heading = review.name || review.project || '';
-  const meta = [review.name ? review.project : '', review.location].filter(Boolean).join(' · ');
+  const who = [review.name, review.project, review.location].filter(Boolean).map(esc).join(' · ');
   const source = review.source
     ? (review.sourceUrl ? `<a href="${esc(review.sourceUrl)}" rel="noopener" target="_blank">${esc(review.source)}</a>` : esc(review.source))
     : '';
-  return `<li class="review-card">
-  ${icon('quote', { size: 28, className: 'review-card__quote' })}
-  ${stars}
-  <blockquote class="review-card__text"><p>${esc(review.text)}</p></blockquote>
-  ${heading ? `<p class="review-card__name">${esc(heading)}</p>` : ''}
-  ${meta || source ? `<p class="review-card__meta">${esc(meta)}${meta && source ? ' · ' : ''}${source}</p>` : ''}
-</li>`;
+  return `<figure ${attrs}>
+  <blockquote class="testimonial__text"><p>${esc(review.text)}</p></blockquote>
+  <figcaption class="testimonial__who">${stars}${who}${who && source ? ' · ' : ''}${source}</figcaption>
+</figure>`;
 }
 
 /**

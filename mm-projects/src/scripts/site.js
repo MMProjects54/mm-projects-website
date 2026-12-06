@@ -18,7 +18,7 @@
     doc.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !menu.hidden) { setMenu(false); toggle.focus(); }
     });
-    window.matchMedia('(min-width: 1140px)').addEventListener('change', function (e) { if (e.matches) setMenu(false); });
+    window.matchMedia('(min-width: 1440px)').addEventListener('change', function (e) { if (e.matches) setMenu(false); });
   }
 
   /* ---------- Highlight the current section in the main nav ---------- */
@@ -176,5 +176,60 @@
     });
     lightbox.addEventListener('click', function (e) { if (e.target === lightbox || e.target.classList.contains('lightbox__figure')) lightbox.close(); });
     if (items.length < 2) lightbox.querySelectorAll('.lightbox__nav').forEach(function (b) { b.hidden = true; });
+  }
+  /* ---------- Testimonials: one review at a time ---------- */
+  doc.querySelectorAll('[data-testimonials]').forEach(function (box) {
+    var slides = box.querySelectorAll('[data-t-slide]');
+    var dots = box.querySelectorAll('[data-t-go]');
+    if (slides.length < 2) return;
+    var current = 0, timer = null, paused = false;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function show(i) {
+      i = (i + slides.length) % slides.length;
+      if (i === current) return;
+      slides[current].classList.remove('is-active');
+      slides[current].setAttribute('aria-hidden', 'true');
+      slides[current].inert = true;
+      current = i;
+      slides[current].classList.add('is-active');
+      slides[current].removeAttribute('aria-hidden');
+      slides[current].inert = false;
+      dots.forEach(function (d, k) { if (k === current) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+    }
+    function start() { stop(); if (!still && !paused) timer = setInterval(function () { show(current + 1); }, 7000); }
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    box.querySelector('[data-t-prev]').addEventListener('click', function () { show(current - 1); start(); });
+    box.querySelector('[data-t-next]').addEventListener('click', function () { show(current + 1); start(); });
+    dots.forEach(function (d) { d.addEventListener('click', function () { show(Number(d.dataset.tGo)); start(); }); });
+    // Pause while someone is reading or using it
+    box.addEventListener('mouseenter', function () { paused = true; stop(); });
+    box.addEventListener('mouseleave', function () { paused = false; start(); });
+    box.addEventListener('focusin', function () { paused = true; stop(); });
+    box.addEventListener('focusout', function (e) { if (!box.contains(e.relatedTarget)) { paused = false; start(); } });
+    box.addEventListener('touchstart', function () { paused = true; stop(); setTimeout(function () { paused = false; start(); }, 12000); }, { passive: true });
+    // Swipe on phones
+    var x0 = null;
+    box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    doc.addEventListener('visibilitychange', function () { if (doc.hidden) stop(); else start(); });
+    start();
+  });
+
+  /* ---------- Gentle fade-in as sections scroll into view ---------- */
+  if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var reveal = doc.querySelectorAll('main .section-heading, .services__grid, .gallery, .before-after__list, .about__inner, .quote__grid, .testimonials, .service-row');
+    var ro = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('is-in'); ro.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    reveal.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight) return;   // already on screen: no animation
+      el.classList.add('reveal');
+      ro.observe(el);
+    });
   }
 })();

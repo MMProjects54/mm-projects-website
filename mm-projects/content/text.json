@@ -3,45 +3,44 @@
     "heading": "Home Improvements & Renovations",
     "subheading": "Kitchens • Bathrooms • Bespoke Joinery",
     "location": "Glasgow & surrounding areas",
-    "button": "Get a Free Quote",
+    "button": "Start Your Project",
     "image": "images/hero-bathroom.jpg",
     "imageDesktop": "images/hero-bathroom-desktop.jpg"
   },
   "services": {
-    "eyebrow": "Our Services",
-    "heading": "Complete Home Renovation Services",
-    "intro": "From modern kitchens and luxury bathrooms to bespoke joinery, flooring and doors, we deliver high quality craftsmanship tailored to your home.",
-    "viewAll": "View all services",
+    "eyebrow": "",
+    "heading": "Our Services",
+    "intro": "",
+    "viewAll": "View all",
     "mobileShowCount": 4
   },
   "projects": {
-    "eyebrow": "Recent Projects",
-    "heading": "Real Homes. Real Results.",
-    "intro": "Take a look at some of our recent kitchen, bathroom and joinery projects across Glasgow and surrounding areas.",
-    "viewMore": "View more projects",
+    "eyebrow": "",
+    "heading": "Recent Projects",
+    "intro": "",
+    "viewMore": "More on Instagram",
     "beforeAfterHeading": "Before & After",
-    "beforeAfterIntro": "Drag the slider to compare the space before and after the work.",
+    "beforeAfterIntro": "Drag to compare.",
     "placeholderLabel": "Placeholder image"
   },
   "about": {
-    "eyebrow": "About Us",
-    "heading": "Craftsmanship built around your home",
+    "eyebrow": "",
+    "heading": "Crafted around your home",
     "paragraphs": [
-      "MM Projects is a Glasgow-based home improvement and property renovation business. We fit kitchens, renovate bathrooms and create bespoke joinery, fitted wardrobes, flooring and doors for homes across Glasgow and the surrounding areas.",
-      "Every project starts with a conversation. We take time to understand how you use your space, visit to measure up, and give you a clear quotation before any work begins. On site, we focus on tidy, careful workmanship and the finishing details that make a renovation feel right."
+      "A Glasgow-based team fitting kitchens, bathrooms and bespoke joinery. Every project starts with a conversation and a clear quotation, and ends with careful, tidy work down to the last detail."
     ],
     "points": [
       {
         "title": "Considered workmanship",
-        "text": "Precise fitting and clean finishes, inside and out."
+        "text": ""
       },
       {
         "title": "Clear communication",
-        "text": "We review every enquiry personally and keep you informed."
+        "text": ""
       },
       {
         "title": "Local to Glasgow",
-        "text": "Covering Glasgow and surrounding areas."
+        "text": ""
       }
     ],
     "imageAlt": "MM Projects logo: a house outline with the letters MM",
@@ -49,60 +48,59 @@
     "image": "/images/about/mm-projects-logo.jpg"
   },
   "quote": {
-    "eyebrow": "Request a Quote",
+    "eyebrow": "",
     "heading": "Start Your Project",
-    "intro": "Tell us about your project and we'll get back to you as soon as possible to discuss your requirements and arrange a site survey. Following the visit, we will provide a no-obligation quotation tailored to your project.",
+    "intro": "Tell us what you're planning. We'll arrange a free site survey and a no-obligation quotation.",
     "steps": [
       {
         "icon": "chat",
-        "text": "Get in touch with us Today"
+        "text": "Send us your details"
       },
       {
         "icon": "file",
-        "text": "We'll review your details and be in touch"
+        "text": "We'll be in touch"
       },
       {
         "icon": "calendar",
-        "text": "Book in site survey "
+        "text": "Free site survey"
       }
     ],
     "formTitle": "Project enquiry form",
     "notConnected": "Preview only: the Tally form is not connected yet.",
     "notConnectedHelp": "Add your Tally link under Business settings. Until then, please call or WhatsApp.",
-    "formHeading": "Send us your project details",
-    "formText": "Tell us what you're planning, when you'd like to start and where you are. You can add photos of your space too.",
+    "formHeading": "Your project details",
+    "formText": "It takes a couple of minutes. Photos are welcome.",
     "formOpenButton": "Start your enquiry",
     "formCloseButton": "Hide form"
   },
   "siteVisit": {
-    "eyebrow": "Site Survey",
-    "heading": "Book a Consultation",
-    "intro": "We offer a free, no-obligation site visit in Glasgow and surrounding areas to discuss your project, take measurements and provide a detailed quotation.",
+    "eyebrow": "",
+    "heading": "Book a site survey",
+    "intro": "Free and no obligation, across Glasgow and surrounding areas.",
     "button": "Request a Site Survey",
-    "note": "We'll review your request and confirm your appointment personally.",
+    "note": "We'll confirm your appointment personally.",
     "dialogTitle": "Request a site survey",
     "image": "/images/about/consultation-logo.jpg"
   },
   "contact": {
     "heading": "Prefer to chat?",
-    "intro": "Get in touch directly via WhatsApp or phone.",
+    "intro": "Message us on WhatsApp or give us a call.",
     "whatsappButton": "WhatsApp Us"
   },
   "reviews": {
-    "eyebrow": "Customer Reviews",
-    "heading": "What Our Clients Say",
-    "intro": "Feedback from homeowners across Glasgow and surrounding areas.",
+    "eyebrow": "",
+    "heading": "What our clients say",
+    "intro": "",
     "leaveReview": "Leave us a review",
     "placeholderTitle": "Placeholder: customer review",
     "placeholderText": "A genuine customer review will appear here once added in the editing dashboard."
   },
   "footer": {
     "summary": [
-      "Home Improvements & Property Renovations",
-      "Kitchens • Bathrooms • Bespoke Joinery • Flooring • Doors",
+      "Kitchens · Bathrooms · Bespoke Joinery",
       "Glasgow and surrounding areas"
     ],
-    "bottomLine": "Joinery, kitchen fitting and bathroom renovations in Glasgow and surrounding areas.",
+    "bottomLine": "",
     "privacyLink": "Privacy Notice"
   },
   "servicesPage": {
