@@ -30,7 +30,7 @@
     "id": "bathroom-renovations"
   },
   {
-    "title": "Bespoke Joinery",
+    "title": "Feature Walls",
     "summary": "Custom storage, media walls and cabinetry.",
     "details": "Bespoke joinery makes the most of awkward spaces and adds character to a room. We design and build pieces around your home, whether that is a media wall, alcove units or made-to-measure cabinetry.",
     "includes": [
@@ -39,8 +39,8 @@
       "Built-in cabinetry and shelving",
       "Made-to-measure joinery"
     ],
-    "image": "/images/projects/media-wall.jpg",
-    "imageAlt": "Bespoke media wall with a concrete-effect TV surround and floating cabinet below",
+    "image": "/images/projects/feature-wall.jpg",
+    "imageAlt": "Feature wall with a backlit dark surround framing the TV and a floating cabinet below",
     "icon": "joinery",
     "id": "bespoke-joinery"
   },
