@@ -75,6 +75,21 @@
     "id": "flooring"
   },
   {
+    "title": "Decking",
+    "summary": "Composite and timber decking, built to last.",
+    "details": "A well-built deck adds outdoor living space to your home. We plan the layout, build a solid, level frame and lay low-maintenance composite or timber boards, with neat edging and steps where you need them.",
+    "includes": [
+      "Composite and timber decking",
+      "Raised decks and balconies",
+      "Steps, fascias and edging",
+      "Repairs and replacement boards"
+    ],
+    "image": "/images/projects/decking.jpg",
+    "imageAlt": "Grey composite decking along a house with glass balustrades overlooking the garden",
+    "icon": "flooring",
+    "id": "decking"
+  },
+  {
     "title": "Doors",
     "summary": "Supply and fitting of internal and external doors.",
     "details": "New doors can transform a home. We supply and fit internal and external doors, hung accurately so they open, close and latch properly.",

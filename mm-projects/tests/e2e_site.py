@@ -42,10 +42,10 @@ with sync_playwright() as p:
         check(pg.locator('#contact a[href*="wa.me"]').count() == 1 and pg.locator('#contact a[href^="tel:"]').count() == 1, f'{label}: WhatsApp and phone buttons kept')
         # Services
         hrefs = pg.locator('.service-card__link').evaluate_all('els => els.map(e => e.getAttribute("href"))')
-        check(len(hrefs) == 6 and all(h.startswith('services.html#') for h in hrefs), f'{label}: 6 services link to their pages')
+        check(len(hrefs) == 7 and all(h.startswith('services.html#') for h in hrefs), f'{label}: 7 services link to their pages')
         check(pg.locator('.service-card__text').count() == 0, f'{label}: services show the name only')
-        cols = pg.evaluate("getComputedStyle(document.querySelector('.services__grid')).gridTemplateColumns.split(' ').length")
-        check(cols == (2 if label == 'phone' else 3), f'{label}: services in {cols} columns')
+        cols = pg.evaluate("Number(getComputedStyle(document.querySelector('.services__grid')).getPropertyValue('--cols').trim())")
+        check(cols == (2 if label == "phone" else 4), f'{label}: services in {cols} columns')
         # Gallery lightbox
         pg.locator('.gallery__button').first.scroll_into_view_if_needed(); pg.locator('.gallery__button').first.click()
         expect(pg.locator('#lightbox')).to_be_visible(); pg.keyboard.press('Escape')
@@ -68,7 +68,7 @@ with sync_playwright() as p:
         check(pg.locator('h1').count() == 1, f'{label}: one main heading')
         # Services page
         pg.goto(SITE + '/services.html#bespoke-joinery'); pg.wait_for_timeout(300)
-        check(pg.locator('.service-row').count() == 6, f'{label}: services page has all 6 services')
+        check(pg.locator('.service-row').count() == 7, f'{label}: services page has all 7 services')
         check(pg.locator('#bespoke-joinery').count() == 1, f'{label}: service links land on the right service')
         check(pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{label}: services page fits')
         pg.goto(SITE + '/privacy.html')
